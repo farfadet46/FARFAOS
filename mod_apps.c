@@ -9,11 +9,16 @@
  * Sources des applications : celles intégrées au module (calculatrice, jeux... construites par
  * build.sh) et les paquets installés dans le dossier caché /Applications. La version la plus
  * récente l'emporte : installer une version plus récente d'une application intégrée la met à jour.
+ *
+ * Paquets de format 2 : programme Lua (texte UTF-8) au lieu du programme ELF, exécuté par mod_lua.c
+ * avec la même API. L'Atelier Lua lance les programmes en cours d'écriture dans une place cachée
+ * du registre (xapp_run_temp), sans les installer.
  */
 #include "ui.h"
 #include "net.h"
 #include "version.h"
 #include "sdk/farfa.h"
+#include "lua_host.h"
 
 unsigned char *stbi_load_from_memory(const unsigned char *buf, int len, int *x, int *y, int *comp, int req);
 void stbi_image_free(void *p);
@@ -70,8 +75,9 @@ static u32 crc32(const u8 *p, u32 n) {
 static const char *pkg_check(const u8 *p, u32 n) {
     const struct fhdr *h = (const struct fhdr *)p;
     if (n < 512 || memcmp(h->magic, "FAPP", 4)) return "Ce fichier n'est pas une application FarfaOS.";
-    if (h->format != 1 || h->hsize != 512) return "Format d'application inconnu (FarfaOS trop ancien ?).";
-    if (h->icon_off < 512 || h->icon_off + h->icon_len > n || h->code_off < 512 || h->code_off + h->code_len > n || h->code_len < 52)
+    if ((h->format != 1 && h->format != 2) || h->hsize != 512) return "Format d'application inconnu (FarfaOS trop ancien ?).";
+    if (h->icon_off < 512 || h->icon_off + h->icon_len > n || h->code_off < 512 || h->code_off + h->code_len > n
+        || h->code_len < (h->format == 1 ? 52u : 1u))
         return "Le fichier est incomplet ou abîmé.";
     if (crc32(p + 512, n - 512) != h->crc) return "Le fichier est abîmé (somme de contrôle incorrecte).";
     if (h->id[31] || h->name[47] || h->ver[15] || h->author[47] || h->cat[15] || h->exts[47] || h->desc[255] || !h->id[0])
@@ -90,21 +96,27 @@ struct xapp {
     u8 *code; u32 code_size;                        /* programme chargé */
     int (*entry)(const FarfaAPI *, int);
     int nwin, pending, fast;
+    void *lua;                                      /* programme Lua en cours (code == LUA_RUN) */
+    int hidden, own_pkg;                            /* place des essais de l'Atelier Lua */
+    char dataid[32];                                /* dossier de données, si autre que h.id */
+    struct lua_sink sink; int has_sink;
 };
+#define LUA_RUN ((u8 *)1)
 static struct xapp xa[XAPP_MAX];
 static int nxa, cur = -1;                           /* application qui s'exécute en ce moment */
 
 int xapp_n(void) { return nxa; }
 static int live(int i) { return i >= 0 && i < nxa && xa[i].used && !xa[i].removed; }
 const char *xapp_label(int i) { return live(i) ? xa[i].h.name : NULL; }
-const char *xapp_ident(int i) { return live(i) ? xa[i].h.id : NULL; }
+const char *xapp_ident(int i) { return live(i) && !xa[i].hidden ? xa[i].h.id : NULL; }
+int xapp_listed(int i) { return live(i) && !xa[i].hidden; }       /* menu Démarrer, gestionnaire */
 int xapp_category(int i) {
     static const char *c[5] = { "bureautique", "multimedia", "internet", "jeux", "systeme" };
     if (!live(i)) return 5;
     for (int k = 0; k < 5; k++) if (!strcmp(xa[i].h.cat, c[k])) return k + 1;
     return 1;
 }
-int xapp_find(const char *id) { for (int i = 0; i < nxa; i++) if (live(i) && !strcmp(xa[i].h.id, id)) return i; return -1; }
+int xapp_find(const char *id) { for (int i = 0; i < nxa; i++) if (live(i) && !xa[i].hidden && !strcmp(xa[i].h.id, id)) return i; return -1; }
 static int find_any(const char *id) { for (int i = 0; i < nxa; i++) if (xa[i].used && !strcmp(xa[i].h.id, id)) return i; return -1; }
 
 static int apps_dir(int create) {
@@ -258,9 +270,16 @@ static const char *elf_load(const u8 *f, u32 n, struct xapp *a) {
     a->entry = (int (*)(const FarfaAPI *, int))(m + e->entry);
     return NULL;
 }
+static int host_pending(void *h);
 static void unload(struct xapp *a) {
     if (!a->code || a->nwin) return;
     if (a->fast) { a->fast = 0; pit_set(0); }
+    if (a->code == LUA_RUN) {                       /* programme Lua : état fermé, sauf boîte de dialogue en attente */
+        void *h = a->lua;
+        a->lua = NULL; a->code = NULL;
+        if (h && !host_pending(h)) lua_app_stop(h);
+        return;
+    }
     if (a->pending) { a->code = NULL; a->entry = NULL; return; }   /* une boîte de dialogue peut encore rappeler : on garde */
     kfree(a->code); a->code = NULL; a->entry = NULL;
 }
@@ -273,9 +292,30 @@ void xapp_run(int i, int file) {
         u8 *p = pkg_bytes(i, &n, &own);
         if (!p) { msgbox(NULL, a->h.name, "Le paquet de l'application est introuvable.", MB_OK, NULL, NULL); return; }
         const char *err = pkg_check(p, n);
-        if (!err) { const struct fhdr *h = (const struct fhdr *)p; err = elf_load(p + h->code_off, h->code_len, a); }
+        const struct fhdr *h = (const struct fhdr *)p;
+        if (!err && h->format == 2) {               /* programme Lua */
+            char chunk[52];
+            sprintf(chunk, "=%s", a->hidden ? "programme" : a->h.name);
+            a->code = LUA_RUN; a->lua = NULL;
+            int save = cur;
+            cur = i;
+            lua_app_start(&api, a->h.name, (const char *)p + h->code_off, h->code_len, file, a->has_sink ? &a->sink : NULL, chunk, &a->lua);
+            cur = save;
+            if (own) kfree(p);
+            if (!a->lua && a->code == LUA_RUN) { a->code = NULL; msgbox(NULL, a->h.name, "M\xc3\xa9moire insuffisante.", MB_OK, NULL, NULL); return; }
+            if (!a->nwin) unload(a);
+            return;
+        }
+        if (!err) err = elf_load(p + h->code_off, h->code_len, a);
         if (own) kfree(p);
         if (err) { msgbox(NULL, a->h.name, err, MB_OK, NULL, NULL); return; }
+    }
+    if (a->code == LUA_RUN) {                       /* déjà lancé : le programme décide (nouveau_lancement) */
+        int save = cur;
+        cur = i;
+        lua_app_again(a->lua, file);
+        cur = save;
+        return;
     }
     int save = cur;
     cur = i;
@@ -291,7 +331,7 @@ int xapp_for_file(int e) {
     for (const char *p = n; *p; p++) if (*p == '.') dot = p;
     if (!dot || !dot[1]) return -1;
     for (int i = 0; i < nxa; i++) {
-        if (!live(i) || !xa[i].h.exts[0]) continue;
+        if (!live(i) || xa[i].hidden || !xa[i].h.exts[0]) continue;
         const char *s = xa[i].h.exts;
         while (*s) {
             const char *t = s; while (*t && *t != ',') t++;
@@ -444,33 +484,41 @@ static const char *a_ed_text(Champ *c) { if (!c) return ""; to_utf8(c->e.buf, c-
 static void a_ed_set(Champ *c, const char *s) { if (!c) return; char l[128]; to_l1(s, l, MIN((int)sizeof l, c->e.max + 1)); ledit_set(&c->e, l); }
 
 /* boîtes de dialogue : le rappel s'exécute avec l'application courante rétablie */
-struct dctx { int used, app; void *cb, *ctx; };
+struct dctx { int used, app; void *cb, *ctx, *lua; };
 static struct dctx dcs[16];
 static struct dctx *dc_new(void *cb, void *ctx) {
-    for (int k = 0; k < 16; k++) if (!dcs[k].used) { dcs[k] = (struct dctx){ 1, cur, cb, ctx }; if (cur >= 0) xa[cur].pending++; return &dcs[k]; }
+    for (int k = 0; k < 16; k++) if (!dcs[k].used) {
+        dcs[k] = (struct dctx){ 1, cur, cb, ctx, cur >= 0 ? xa[cur].lua : NULL };
+        if (cur >= 0) xa[cur].pending++;
+        return &dcs[k];
+    }
     return NULL;
 }
+static int host_pending(void *h) { for (int k = 0; k < 16; k++) if (dcs[k].used && dcs[k].lua == h) return 1; return 0; }
+/* le rappel peut-il s'exécuter ? (application toujours lancée, même programme Lua) */
+static int dc_alive(struct dctx *d) { return xa[d->app].code != NULL && d->lua == xa[d->app].lua; }
 static void dc_end(struct dctx *d) {
     d->used = 0;
     struct xapp *a = &xa[d->app];
     if (a->pending > 0) a->pending--;
+    if (d->lua && d->lua != a->lua && !host_pending(d->lua)) lua_app_stop(d->lua);   /* programme Lua déjà terminé */
 }
 static void d_msg(int r, void *ctx) {
     struct dctx *d = ctx; void (*cb)(int, void *) = d->cb; void *c = d->ctx; int sa = cur;
-    int ok = xa[d->app].code != NULL;
+    int ok = dc_alive(d);
     dc_end(d);
     if (cb && ok) { cur = d->app; cb(r, c); cur = sa; }
 }
 static void d_input(int ok, const char *text, void *ctx) {
     struct dctx *d = ctx; void (*cb)(int, const char *, void *) = d->cb; void *c = d->ctx; int sa = cur;
-    int alive = xa[d->app].code != NULL;
+    int alive = dc_alive(d);
     dc_end(d);
     static char u[400]; to_utf8(text ? text : "", u, sizeof u);
     if (cb && alive) { cur = d->app; cb(ok, u, c); cur = sa; }
 }
 static void d_file(int ok, int dir, const char *name, void *ctx) {
     struct dctx *d = ctx; void (*cb)(int, int, const char *, void *) = d->cb; void *c = d->ctx; int sa = cur;
-    int alive = xa[d->app].code != NULL;
+    int alive = dc_alive(d);
     dc_end(d);
     static char u[200]; to_utf8(name ? name : "", u, sizeof u);
     if (cb && alive) { cur = d->app; cb(ok, dir, u, c); cur = sa; }
@@ -479,7 +527,7 @@ static void d_menu(int id, void *ctx) { d_msg(id, ctx); }
 static struct window *owner(Fenetre *f) { return ok_win(f) ? f : NULL; }
 static void a_msg(Fenetre *f, const char *t, const char *s, int b, void (*cb)(int, void *), void *ctx) {
     struct dctx *d = dc_new(cb, ctx);
-    msgbox(owner(f), t, s, b, d ? d_msg : NULL, d);
+    msgbox(owner(f), t, s, b == MESSAGE_OUI_NON ? MB_YESNO : b, d ? d_msg : NULL, d);   /* (MESSAGE_OUI_NON vaut 2 dans farfa.h) */
 }
 static void a_input(Fenetre *f, const char *t, const char *p, const char *init, void (*cb)(int, const char *, void *), void *ctx) {
     struct dctx *d = dc_new(cb, ctx);
@@ -505,8 +553,9 @@ static int a_datadir(void) {
     int d = apps_dir(1), dd = d >= 0 ? fs_find(d, DATA_DIR) : -1;
     if (d >= 0 && dd < 0) dd = fs_mkdir(d, DATA_DIR);
     if (dd < 0) return FS_ROOT;
-    int e = fs_find(dd, xa[cur].h.id);
-    if (e < 0) e = fs_mkdir(dd, xa[cur].h.id);
+    const char *id = xa[cur].dataid[0] ? xa[cur].dataid : xa[cur].h.id;
+    int e = fs_find(dd, id);
+    if (e < 0) e = fs_mkdir(dd, id);
     return e < 0 ? FS_ROOT : e;
 }
 static int a_find(int d, const char *n) { char l[FS_NAME]; to_l1(n, l, sizeof l); return fs_find(d, l); }
@@ -666,6 +715,86 @@ static void close_app_windows(int i) {
     for (int k = 0; k < 32; k++) if (xws[k].used && xws[k].app == i) l[n++] = xws[k].w;
     for (int k = 0; k < n; k++) if (l[k]->used) win_close(l[k]);
 }
+/* ---------- paquets fabriqués par l'Atelier Lua ---------- */
+static int field_ok(const char *v, int size) { return (int)strlen(v) < size; }
+/* paquet de format 2 (programme Lua) ; textes en UTF-8 ; NULL et err rempli si un champ ne va pas */
+u8 *xapp_make_lua_pkg(const struct lua_manifest *m, const u8 *icon, u32 iconlen, const u8 *code, u32 codelen, u32 *outn, char *err) {
+    const char *id = m->id;
+    if (!id[0]) { strcpy(err, "Il manque l'identifiant de l'application (ligne \xc2\xab -- @id: \xc2\xbb)."); return NULL; }
+    for (const char *c = id; *c; c++)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '-')) {
+            strcpy(err, "L'identifiant ne doit contenir que des minuscules sans accents, des chiffres et des tirets."); return NULL;
+        }
+    if (!field_ok(id, 32)) { strcpy(err, "L'identifiant est trop long (31 caract\xc3\xa8res au plus)."); return NULL; }
+    if (!m->name[0]) { strcpy(err, "Il manque le nom de l'application (ligne \xc2\xab -- @nom: \xc2\xbb)."); return NULL; }
+    if (!field_ok(m->name, 48) || !field_ok(m->author, 48) || !field_ok(m->exts, 48) || !field_ok(m->desc, 256) || !field_ok(m->version, 16)) {
+        strcpy(err, "Un des champs est trop long (nom et auteur : 47 octets, description : 255)."); return NULL;
+    }
+    static const char *cats[5] = { "bureautique", "multimedia", "internet", "jeux", "systeme" };
+    const char *cat = m->cat[0] ? m->cat : "bureautique";
+    int ok = 0;
+    for (int k = 0; k < 5; k++) if (!strcmp(cat, cats[k])) ok = 1;
+    if (!ok) { strcpy(err, "Cat\xc3\xa9gorie inconnue : bureautique, multimedia, internet, jeux ou systeme."); return NULL; }
+    u32 v[3] = { 0, 0, 0 }; int k = 0; const char *p = m->version[0] ? m->version : "1.0";
+    while (k < 3) {
+        if (*p < '0' || *p > '9') break;
+        while (*p >= '0' && *p <= '9') v[k] = v[k] * 10 + *p++ - '0';
+        k++;
+        if (*p != '.') break;
+        p++;
+    }
+    if (*p || !k || v[0] > 999 || v[1] > 99 || v[2] > 99) { strcpy(err, "La version doit s'\xc3\xa9""crire comme 1.0 ou 1.2.3."); return NULL; }
+    u32 n = 512 + iconlen + codelen;
+    u8 *b = kalloc_try(n);
+    if (!b) { strcpy(err, "M\xc3\xa9moire insuffisante."); return NULL; }
+    struct fhdr *h = (struct fhdr *)b;
+    memcpy(h->magic, "FAPP", 4); h->format = 2; h->hsize = 512; h->api = FARFA_API_VERSION;
+    h->vnum = v[0] * 10000 + v[1] * 100 + v[2];
+    strcpy(h->id, id); strcpy(h->name, m->name); strcpy(h->ver, m->version[0] ? m->version : "1.0");
+    strcpy(h->author, m->author); strcpy(h->cat, cat); strcpy(h->exts, m->exts); strcpy(h->desc, m->desc);
+    h->icon_off = 512; h->icon_len = iconlen; h->code_off = 512 + iconlen; h->code_len = codelen;
+    memcpy(b + 512, icon, iconlen); memcpy(b + 512 + iconlen, code, codelen);
+    h->crc = crc32(b + 512, n - 512);
+    *outn = n;
+    return b;
+}
+
+/* ---------- essais de l'Atelier Lua ---------- */
+static int temp_slot = -1;
+/* lance le paquet (pris en charge, libéré par FarfaOS) sans l'installer ; 0 ou -1 (err rempli) */
+int xapp_run_temp(u8 *p, u32 n, const struct lua_sink *sink, char *err) {
+    const char *e = pkg_check(p, n);
+    if (e) { strcpy(err, e); kfree(p); return -1; }
+    if (temp_slot >= 0 && xa[temp_slot].code) {
+        xapp_temp_stop();
+        if (xa[temp_slot].code) { strcpy(err, "Le programme pr\xc3\xa9""c\xc3\xa9""dent est encore ouvert."); kfree(p); return -1; }
+    }
+    if (temp_slot < 0) {
+        if (nxa >= XAPP_MAX) { strcpy(err, "Trop d'applications install\xc3\xa9""es."); kfree(p); return -1; }
+        temp_slot = nxa++;
+    }
+    struct xapp *a = &xa[temp_slot];
+    if (a->own_pkg) kfree((void *)a->bpkg);
+    icons_free(a);
+    memset(a, 0, sizeof *a);
+    a->used = a->hidden = a->own_pkg = 1;
+    memcpy(&a->h, p, sizeof a->h);
+    strlcpy(a->dataid, a->h.id, sizeof a->dataid);  /* mêmes réglages qu'une fois installée */
+    strcpy(a->h.id, "__essai__");
+    a->bpkg = p; a->bn = n; a->bver = a->h.vnum;
+    if (sink) { a->sink = *sink; a->has_sink = 1; }
+    xapp_run(temp_slot, -1);
+    return 0;
+}
+/* arrête l'essai en cours (fenêtres fermées sans demander) */
+void xapp_temp_stop(void) {
+    if (temp_slot < 0 || !xa[temp_slot].code) return;
+    lua_app_kill(xa[temp_slot].lua);
+    close_app_windows(temp_slot);
+    if (xa[temp_slot].code && !xa[temp_slot].nwin) unload(&xa[temp_slot]);
+}
+int xapp_temp_running(void) { return temp_slot >= 0 && xa[temp_slot].code != NULL; }
+
 /* installe le paquet (déjà vérifié) ; renvoie l'index ou -1 (err rempli) */
 static int install_pkg(const u8 *p, u32 n, char *err) {
     const struct fhdr *h = (const struct fhdr *)p;
@@ -748,7 +877,7 @@ static void iw_draw(struct window *w) {
     } else gfx_blit(icon(IC_APPS, 32), 32, 32, x + 32, y + 30, 255);
     gfx_text(&font_title, x + 88, y + 20, T.text, h->name);
     char s[200];
-    sprintf(s, "Version %s%s%s", h->ver, h->author[0] ? "  \xc2\xb7  " : "", h->author);
+    sprintf(s, "Version %s%s%s%s", h->ver, h->author[0] ? "  \xc2\xb7  " : "", h->author, h->format == 2 ? "  \xc2\xb7  programme Lua" : "");
     gfx_text(&font_ui, x + 88, y + 52, T.text2, s);
     wrap(&font_ui, x + 24, y + 92, cw - 48, T.text, h->desc[0] ? h->desc : "(pas de description)", 4);
     int by = y + ch - 56;
@@ -829,7 +958,7 @@ static struct {
 static int am_list(int *out) {                       /* applications affichées, par ordre alphabétique */
     int n = 0;
     if (AM.page == 0) {
-        for (int i = 0; i < nxa; i++) if (live(i)) out[n++] = i;
+        for (int i = 0; i < nxa; i++) if (xapp_listed(i)) out[n++] = i;
         for (int a = 1; a < n; a++) for (int b = a; b > 0 && stricmp(xa[out[b - 1]].h.name, xa[out[b]].h.name) > 0; b--) { int t = out[b]; out[b] = out[b - 1]; out[b - 1] = t; }
     } else for (int k = 0; k < AM.nce; k++) out[n++] = k;
     return n;
@@ -966,8 +1095,8 @@ static void am_draw(struct window *w) {
         gfx_text(&font_ui, x + 24, ny + 9, T.text, pages[p]);
     }
     gfx_text(&font_sm, x + 16, y + ch - 60, T.text3, "Cr\xc3\xa9""er vos applications :");
-    gfx_text(&font_sm, x + 16, y + ch - 42, T.text3, "voir le dossier sdk et le");
-    gfx_text(&font_sm, x + 16, y + ch - 24, T.text3, "tutoriel PDF.");
+    gfx_text(&font_sm, x + 16, y + ch - 42, T.text3, "Atelier Lua, ou le SDK C");
+    gfx_text(&font_sm, x + 16, y + ch - 24, T.text3, "(dossier sdk, tutoriel PDF).");
     int lx = x + AM_NAV + 20, lw = cw - AM_NAV - 40;
     gfx_text(&font_title, lx, y + 16, T.text, AM.page ? "Catalogue en ligne" : "Applications install\xc3\xa9""es");
     if (AM.page == 0) ui_button(lx + lw - 210, y + 14, 210, 32, "Installer un fichier .fapp...", AM.hover == 910 ? UI_HOVER : 0);

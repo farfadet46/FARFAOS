@@ -235,7 +235,7 @@ void ui_ledit(int x, int y, int w, int h, struct ledit *e, int focused);
 
 /* ---------- applications ---------- */
 enum { APP_FILES, APP_NOTEPAD, APP_PAINT, APP_TERM, APP_CALC, APP_CALENDAR, APP_CLOCK, APP_TASKMGR, APP_SETTINGS,
-       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, APP_APPS, NAPPS, APP_DIALOG = 999 };   /* boîtes de dialogue : hors des numéros d'applications */
+       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, APP_APPS, APP_LUAIDE, NAPPS, APP_DIALOG = 999 };   /* boîtes de dialogue : hors des numéros d'applications */
 /* Calculatrice, Horloge, Démineur, 2048 et Serpent sont devenues des applications installables :
  * leurs anciens numéros (APP_CALC...) restent pour les épingles et le Terminal, et lancent l'application. */
 extern const char *app_names[NAPPS];
@@ -251,13 +251,15 @@ struct xapp_pkg { const u8 *p; u32 n; };     /* applications intégrées (mod_ap
 void xapps_init(void);
 int xapp_n(void);
 const char *xapp_label(int i);          /* NULL si désinstallée */
-const char *xapp_ident(int i);
+const char *xapp_ident(int i);          /* NULL aussi pour les essais de l'Atelier Lua */
+int xapp_listed(int i);                 /* à montrer dans le menu Démarrer et le gestionnaire */
 int xapp_category(int i);               /* 1 bureautique ... 5 système */
 int xapp_find(const char *id);
 void xapp_run(int i, int file);
 int xapp_for_file(int e);
 void xapp_install_prompt(int e);
 void apps_open(void);
+void luaide_open(int e);                /* Atelier Lua (module) : e = fichier .lua ou -1 */
 void app_launch(int app);
 void files_open(int dir);
 void notepad_open(int entry);           /* -1 = nouveau document */

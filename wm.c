@@ -15,9 +15,9 @@ u32 now_ms;
 
 const char *app_names[NAPPS] = { "Explorateur", "Bloc-notes", "Paint", "Terminal", "Calculatrice", "Calendrier",
                                  "Horloge", "Gestionnaire des t\xc3\xa2""ches", "Param\xc3\xa8tres", "Installer FarfaOS", "Navigateur",
-                                 "Photos", "Lecteur multim\xc3\xa9""dia", "D\xc3\xa9mineur", "2048", "Serpent", "Courrier", "Applications" };
+                                 "Photos", "Lecteur multim\xc3\xa9""dia", "D\xc3\xa9mineur", "2048", "Serpent", "Courrier", "Applications", "Atelier Lua" };
 const int app_icons[NAPPS] = { IC_FILES, IC_NOTEPAD, IC_PAINT, IC_TERMINAL, IC_CALC, IC_CALENDAR, IC_CLOCK,
-                               IC_TASKMGR, IC_SETTINGS, IC_INSTALL, IC_WEB, IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_MAIL, IC_APPS };
+                               IC_TASKMGR, IC_SETTINGS, IC_INSTALL, IC_WEB, IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_MAIL, IC_APPS, IC_LUA };
 const char *app_moved(int a) {
     switch (a) { case APP_CALC: return "calculatrice"; case APP_CLOCK: return "horloge"; case APP_MINES: return "demineur";
                  case APP_2048: return "2048"; case APP_SNAKE: return "serpent"; }
@@ -338,7 +338,7 @@ static int sm_apps(int *out) {
         out[n++] = i;
     }
     for (int i = 0; ext_ok && i < xapp_n(); i++)                 /* applications installables */
-        if (xapp_label(i) && (sm_cat == CAT_ALL || xapp_category(i) == sm_cat)) out[n++] = APP_X0 + i;
+        if (xapp_listed(i) && (sm_cat == CAT_ALL || xapp_category(i) == sm_cat)) out[n++] = APP_X0 + i;
     if (sm_cat == CAT_ALL)
         for (int a = 1; a < n; a++)
             for (int b = a; b > 0 && stricmp(app_name(out[b - 1]), app_name(out[b])) > 0; b--) { int t = out[b]; out[b] = out[b - 1]; out[b - 1] = t; }

@@ -12,6 +12,11 @@ nasm -f bin stub.asm -o obj/stub.bin
 nasm -f bin loader.asm -o obj/loader.bin
 nasm -f elf32 isr.asm -o obj/isr.o
 OBJS="obj/isr.o"
+# applications intégrées (applications/*/) : compilées avec le SDK comme n'importe quelle application,
+# paquets rangés dans applications/ (catalogue en ligne) et dans le module (mod_apps_data.c)
+for d in applications/*/; do [ -f "$d/application.txt" ] || continue; sdk/construire.sh "$d" "applications/$(basename "$d").fapp" >/dev/null; done
+python3 tools/genapps.py applications/*.fapp > mod_apps_data.c
+python3 tools/gencatalog.py applications
 BUILD_ID=$(cat *.c *.h lib/*.h | sha256sum | cut -c1-8)
 for f in *.c; do
     case "$f" in

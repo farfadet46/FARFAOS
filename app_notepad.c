@@ -495,7 +495,7 @@ static void saveas_cb(int ok, int dir, const char *name, void *ctx) {
     save_to(p, dir, name);
 }
 static void save_as(struct np *p) {
-    int dir = p->name[0] ? p->dir : fs_find(FS_ROOT, "Documents");
+    int dir = p->name[0] ? p->dir : user_dir(UD_DOCS);
     if (dir < 0) dir = FS_ROOT;
     filedlg(p->win, 1, dir, p->name[0] ? p->name : is_rich(p) ? "Sans titre.fdoc" : "Sans titre.txt", saveas_cb, p);
 }
@@ -575,7 +575,7 @@ static void export_html(struct np *p) {
     strlcpy(nm, p->name[0] ? p->name : "Sans titre", FS_NAME);
     int l = strlen(nm); for (int i = l - 1; i > 0; i--) if (nm[i] == '.') { nm[i] = 0; break; }
     strlcat(nm, ".html", sizeof nm);
-    int dir = p->name[0] ? p->dir : fs_find(FS_ROOT, "Documents");
+    int dir = p->name[0] ? p->dir : user_dir(UD_DOCS);
     filedlg(p->win, 1, dir < 0 ? FS_ROOT : dir, nm, export_cb, p);
 }
 
@@ -626,7 +626,7 @@ static void do_menu(struct np *p, int id) {
         return;
     case M_NEWWIN: notepad_open(-1); return;
     case M_OPEN: {
-        int d = p->name[0] ? p->dir : fs_find(FS_ROOT, "Documents");
+        int d = p->name[0] ? p->dir : user_dir(UD_DOCS);
         filedlg(p->win, 0, d < 0 ? FS_ROOT : d, "", open_cb, p); return;
     }
     case M_SAVE: save(p); return;

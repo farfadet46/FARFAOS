@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v01.030 (12/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.034 (12/12/2026)
 
 Un projet de **farfadet**.
 
@@ -9,6 +9,7 @@ La version 1.2 ajoute un vrai pilote USB (les clés, souris et claviers USB se b
 La version 1.3 agrandit le disque système (**FarfaFS 4** : toute la clé, jusqu'à 14 Go, fichiers jusqu'à 256 Mo) rend l'affichage beaucoup plus fluide sur les vrais PC et ajoute un **économiseur d'écran**, un **mot de passe de session**, **Photos**, un **Lecteur multimédia** (avec le son) et trois **jeux**.
 La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), avec ses propres pilotes de disques SATA (AHCI) et NVMe.
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
+La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -41,7 +42,7 @@ Une fois FarfaOS démarré depuis la clé, ouvrez **Installer FarfaOS** (menu D�
 2. Le disque système de FarfaOS occupe alors le quart du disque (14 Go au plus). Laissez cochée la case **« DONNEES »** si vous voulez aussi une partition FAT32 sur le reste du disque (128 Go au plus) : elle apparaît dans Ce PC et se lit aussi sous Windows. Sans elle, FarfaOS prend tout le disque (14 Go au plus).
 3. Cliquez sur **Installer**, confirmez, puis tapez **EFFACER**.
 
-**Tout le contenu du disque est effacé**, Windows compris. FarfaOS copie le système, la partition EFI et vos fichiers (Bureau, Documents), puis relit tout pour vérifier. Ensuite : retirez la clé et redémarrez. Le disque démarre en UEFI comme en Legacy. En UEFI, s'il ne démarre pas tout seul, choisissez-le dans le menu de démarrage. Sur le disque dur, FarfaOS n'affiche plus l'application Installer FarfaOS (elle reste sur la clé).
+**Tout le contenu du disque est effacé**, Windows compris. FarfaOS copie le système, la partition EFI et vos fichiers (Bureau, Documents, Images, etc.), puis relit tout pour vérifier. Ensuite : retirez la clé et redémarrez. Le disque démarre en UEFI comme en Legacy. En UEFI, s'il ne démarre pas tout seul, choisissez-le dans le menu de démarrage. Sur le disque dur, FarfaOS n'affiche plus l'application Installer FarfaOS (elle reste sur la clé).
 
 Le disque n'apparaît pas ? En démarrage UEFI, FarfaOS voit les disques SATA (AHCI) et NVMe. En démarrage Legacy, il les voit par le BIOS.
 
@@ -99,7 +100,7 @@ FarfaOS se connecte tout seul dès qu'il trouve un réseau (adresse obtenue par 
   - **formulaires** : champs de texte et de mot de passe, cases à cocher, boutons radio, listes (valeur choisie par la page), envoi GET ou POST. Tab passe au champ suivant, Entrée envoie ;
   - **recherche dans la page** (Ctrl+F, F3 : résultat suivant), surlignée en jaune ;
   - **favoris** (étoile de la barre d'outils, Ctrl+D, menu Favoris : 16 au plus) ;
-  - **téléchargements** : un fichier qui ne s'affiche pas (zip, PDF…) est proposé à l'enregistrement ;
+  - **téléchargements** : un fichier qui ne s'affiche pas (zip, PDF…) est enregistré directement dans le dossier **Téléchargements** (avec un nom comme « fichier (2).zip » si le nom est déjà pris) ;
   - Fichier > Enregistrer le texte de la page ;
   - historique (Alt+Gauche, Alt+Droite), F5, Ctrl+L.
 
@@ -114,7 +115,7 @@ FarfaOS se connecte tout seul dès qu'il trouve un réseau (adresse obtenue par 
     Avec un compte Gmail professionnel (Google Workspace), l'administrateur doit autoriser les mots de passe d'application. Le bouton « Afficher » permet de vérifier ce qui a été tapé (utile dans QEMU si le clavier est mal reconnu).
   - Le mot de passe n'est enregistré sur le disque que si vous cochez la case (il y est seulement codé en base64, pas chiffré) ; sinon il est demandé une fois par session.
   - Réception : IMAP sur TLS (port 993), boîte de réception, 100 derniers messages ; les messages non lus sont marqués d'une barre bleue. Envoi : SMTP sur TLS (port 465) ou STARTTLS (port 587).
-  - Messages en texte, en HTML (affiché en texte), avec accents (UTF-8, ISO-8859-1/15, Windows-1252) ; pièces jointes à enregistrer d'un clic.
+  - Messages en texte, en HTML (affiché en texte), avec accents (UTF-8, ISO-8859-1/15, Windows-1252) ; pièces jointes à enregistrer d'un clic (proposées dans Téléchargements).
   - Répondre (Ctrl+R, avec citation), Transférer, Supprimer (Suppr), Nouveau (Ctrl+N), Relever (F5). Dans la fenêtre de rédaction : Tab change de champ, Ctrl+Entrée envoie. Les messages s'écrivent en texte brut, sans pièce jointe.
   - Comme pour le navigateur, le certificat des serveurs n'est **pas vérifié**.
 - **HTTPS** : TLS 1.3 (X25519, AES-128-GCM). **Le certificat des sites n'est pas vérifié** : la connexion est chiffrée, mais l'identité du site n'est pas garantie. Ne tapez jamais de mot de passe ni de numéro de carte dans FarfaOS. Les sites qui n'acceptent que TLS 1.2 ne s'ouvrent pas.
@@ -135,6 +136,19 @@ Un double-clic sur un fichier dans l'Explorateur (ou sur le Bureau) l'ouvre dans
 - **Le son** : FarfaOS gère les cartes son **HD Audio** (presque tous les PC depuis 2006). Il cherche les sorties du codec (haut-parleurs, casque, sortie ligne) et les active toutes. La commande `son` du Terminal indique la carte et ce qui a été trouvé. Sans carte son reconnue, la lecture se fait en silence.
 - **Sons d’interface** : Paramètres > Sons permet de les activer/désactiver et de choisir un style. On peut associer séparément un WAV à l’ouverture d’une fenêtre, aux notifications et aux boîtes de dialogue. Choisir un fichier WAV ou supprimer l’association rétablit le son système. Les fichiers personnalisés doivent être en PCM 8 ou 16 bits, mono ou stéréo, à 4–96 kHz, et faire au plus 256 Ko. Les sons d’interface ne coupent pas une musique déjà en cours.
 - Les fichiers sont chargés entièrement en mémoire : 256 Mo au plus.
+
+## Les applications installables
+
+Une application installable est un fichier **`.fapp`** : un petit programme compilé à part avec le SDK, son icône et sa description. FarfaOS l'installe et la met à jour **sans recompiler le système**.
+
+- **Installer** : double-clic sur un fichier `.fapp` (clé USB, Téléchargements…). Une fenêtre montre le nom, la version, l'auteur et la description, puis propose **Installer**, **Mettre à jour** (version plus récente), **Réinstaller** ou **Remplacer** (version plus ancienne). L'application apparaît aussitôt dans le menu Démarrer, dans sa catégorie.
+- **Application « Applications »** (menu Démarrer > Système) :
+  - **Installées** : toutes les applications avec leur version ; Ouvrir, Désinstaller, ou « Retirer la mise à jour » pour revenir à la version d'origine d'une application intégrée ; « Installer un fichier .fapp… ».
+  - **Catalogue en ligne** : liste des applications publiées sur le dépôt GitHub de FarfaOS (`applications/catalogue.txt`), avec **Installer**, **Mettre à jour** et **Tout mettre à jour**. Un clic sur l'adresse permet d'utiliser un autre catalogue (le vôtre, ou un serveur local pour tester).
+- **Applications intégrées** : Calculatrice, Horloge, Démineur, 2048 et Serpent sont maintenant des applications installables comme les autres (dossier `applications/` des sources), livrées avec le système. Une version plus récente, installée depuis un fichier ou le catalogue, les remplace sans recompiler FarfaOS.
+- Les paquets installés sont dans le dossier caché `/Applications` ; les données de chaque application (réglages, records, fichiers) dans `/Applications/Données/<identifiant>`.
+- **Sécurité** : une application a accès à tout le système et à vos fichiers (FarfaOS ne les isole pas les unes des autres). N'installez que des applications dont vous connaissez l'auteur. FarfaOS vérifie seulement que le paquet est complet (somme de contrôle) et bien formé.
+- **Créer vos applications** : voir le tutoriel PDF `Creer-une-application-FarfaOS.pdf` et le dossier `sdk` (en-tête `farfa.h`, exemples `bonjour` et `pense-bete`, script `construire.sh`). Il faut un Linux (ou WSL sous Windows) avec `gcc`, `binutils` et Python 3.
 
 ## Les jeux
 
@@ -182,7 +196,7 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
 ## Le bureau
 
 - **Écran de verrouillage** au démarrage : cliquez ou appuyez sur une touche pour l'ouvrir.
-- **Barre des tâches** : bouton Démarrer, icônes épinglées, applications ouvertes, historique du presse-papiers, heure et date. Les applications non épinglées n'y apparaissent que lorsqu'elles sont ouvertes. Un clic sur l'heure ouvre le Calendrier, un clic droit sur un endroit vide propose le Gestionnaire des tâches.
+- **Barre des tâches** : bouton Démarrer, icônes épinglées, applications ouvertes, historique du presse-papiers (seulement s'il est activé), réglages rapides, heure et date. Les applications non épinglées n'y apparaissent que lorsqu'elles sont ouvertes. Un clic sur l'heure ouvre le Calendrier, un clic droit sur un endroit vide propose le Gestionnaire des tâches.
 - **Épingler à la barre des tâches** : applications, mais aussi fichiers et dossiers (un clic les ouvre).
   - Pour épingler : clic droit sur une application ou un fichier récent du menu Démarrer, sur une application ouverte dans la barre, ou sur un fichier ou un dossier (bureau, Explorateur) > « Épingler à la barre des tâches ». On peut aussi tirer un fichier ou un dossier sur la barre.
   - Clic droit sur une icône de la barre : ouvrir (une nouvelle fenêtre pour une application), détacher, fermer les fenêtres de l'application ; pour un fichier, « Ouvrir l'emplacement ».
@@ -210,7 +224,13 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
 
   Les raccourcis sont écrits à droite des commandes ; une commande impossible sur le moment est grisée, une option active est cochée. Au clavier : **Alt + initiale** ouvre un menu (Alt+F : Fichier, Alt+E : Édition ; appuyez de nouveau sur la même touche pour passer au menu suivant qui commence par la même lettre), **F10** ouvre le premier menu, les flèches ←/→ passent d'un menu à l'autre, ↑/↓ choisissent une commande, Entrée la lance et Échap ferme le menu. Une fois un menu ouvert, il suffit de survoler les autres titres pour les ouvrir.
 - **Presse-papiers commun** : un texte copié dans une application peut être collé dans une autre : Bloc-notes, zones de saisie (Ctrl+C, Ctrl+X, Ctrl+V), Calculatrice (copie du résultat, collage d'un nombre), Terminal (« Copier tout le texte », Ctrl+V) et Navigateur (« Copier l'adresse », « Copier le texte de la page »). Le Bloc-notes garde la mise en forme quand on colle dans le Bloc-notes lui-même. Les mots de passe ne peuvent pas être copiés.
-- **Historique du presse-papiers** : l'icône à côté de l'heure (ou **Win+V**) ouvre la liste des derniers textes copiés, avec leur longueur et leur heure. Un clic sur un texte le colle dans la fenêtre active ; la croix l'efface, « Tout effacer » vide la liste. Réglages dans Paramètres > Presse-papiers : activer ou non l'historique, garder 10, 25 ou 50 textes, et le conserver après le redémarrage (il est alors enregistré **sans chiffrement** dans un fichier caché : à éviter pour des informations sensibles).
+- **Réglages rapides** : le bouton à côté de l'heure montre l'état du réseau, du son et de la luminosité. Un clic ouvre un panneau :
+  - tuiles **Réseau** (le couper déconnecte FarfaOS, comme un mode avion), **Son** (couper le son), **Mode sombre**, **Éclairage nocturne** (couleurs plus chaudes le soir), **Ne pas déranger** (masque les notifications du système : connexion, clés USB…) et **Capture d'écran** ;
+  - curseurs du **volume** et de la **luminosité** (de 20 à 100 %) ; la molette sur le bouton règle aussi le volume ;
+  - en bas, l'état de la connexion et l'adresse IP (un clic ouvre Paramètres > Réseau), et l'engrenage ouvre les Paramètres.
+  Ces réglages sont gardés au redémarrage. La luminosité et l'éclairage nocturne sont appliqués par FarfaOS à l'image (l'écran lui-même n'est pas réglé), ce qui marche aussi dans QEMU.
+- **Capture d'écran** : la touche **Impr. écran** (ou la tuile des réglages rapides) enregistre l'écran en PNG dans Images > Captures d'écran.
+- **Historique du presse-papiers** : l'icône à côté des réglages rapides (ou **Win+V**) ouvre la liste des derniers textes copiés, avec leur longueur et leur heure. Un clic sur un texte le colle dans la fenêtre active ; la croix l'efface, « Tout effacer » vide la liste. Réglages dans Paramètres > Presse-papiers : activer ou non l'historique, garder 10, 25 ou 50 textes, et le conserver après le redémarrage (il est alors enregistré **sans chiffrement** dans un fichier caché : à éviter pour des informations sensibles).
 - **Glisser-déposer** : on tire un fichier ou un dossier depuis le bureau ou l'Explorateur, et une étiquette indique ce qui va se passer :
   - vers un dossier (icône du bureau, ligne ou volet de l'Explorateur, fond d'une fenêtre de l'Explorateur) : **déplacement** sur le même disque, **copie** vers un autre disque (une clé USB, par exemple) ou si Ctrl est enfoncé ;
   - vers la Corbeille : suppression (récupérable) ;
@@ -222,7 +242,8 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
 
 ## Les applications
 
-- **Explorateur** : volet de navigation, chemin, recherche et colonnes Nom / Modifié le / Type / Taille. Il permet de couper, copier, coller, renommer et supprimer. Le clic droit ouvre un menu. Raccourcis : Ctrl+C, Ctrl+X, Ctrl+V, F2, Suppr et Retour arrière.
+- **Dossiers personnels** : Bureau, Documents, Images, Musique, Vidéos et Téléchargements, à la racine du disque, chacun avec son icône. Ils sont recréés au démarrage s'ils manquent. Les applications s'en servent : le Bloc-notes enregistre dans Documents, Paint et Photos ouvrent Images, le Lecteur multimédia ouvre Musique, le Navigateur et le Courrier enregistrent dans Téléchargements, les captures d'écran vont dans Images.
+- **Explorateur** : volet de navigation (Ce PC, dossiers personnels, autres dossiers, clés USB, Corbeille ; menu « Aller à » aussi), chemin, recherche et colonnes Nom / Modifié le / Type / Taille. Il permet de couper, copier, coller, renommer et supprimer. Le clic droit ouvre un menu. Raccourcis : Ctrl+C, Ctrl+X, Ctrl+V, F2, Suppr et Retour arrière.
   - **Archives ZIP** : un double-clic sur un `.zip` propose de l'extraire dans un nouveau dossier du même nom (aussi : clic droit > Extraire tout…, ou Fichier). Clic droit > Compresser en dossier ZIP crée `nom.zip` à côté du fichier ou du dossier, sous-dossiers compris. Les archives sont compatibles avec Windows, macOS et Linux (noms accentués en UTF-8, compression « deflate »). Limites : archives de 96 Mo au plus, pas d'archives chiffrées ni ZIP64 ; les chemins dangereux (`..`, chemins absolus) sont refusés, et les noms trop longs pour FarfaOS (39 caractères) sont raccourcis.
 - **Bloc-notes** : texte brut ou texte mis en forme, comme un petit traitement de texte.
   - Caractères : gras (Ctrl+G), italique (Ctrl+I), souligné (Ctrl+U), barré, quatre tailles (normale, grande, petite, code à chasse fixe), 8 couleurs et 7 couleurs de surlignage.
@@ -230,9 +251,9 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
   - Barre de mise en forme, menu Format et clic droit ; un triple clic sélectionne le paragraphe.
   - Annuler et rétablir sur 32 étapes (Ctrl+Z, Ctrl+Y), rechercher (Ctrl+F, F3), remplacer tout (Ctrl+H), heure et date (F5), nombre de mots dans la barre d'état.
   - Un texte sans mise en forme reste un simple fichier `.txt` en UTF-8, comme sous Windows 10/11 ; les anciens fichiers (ANSI) gardent leur codage. Un texte mis en forme est enregistré au format de FarfaOS (`.fdoc` par défaut) et peut être exporté en page web (Fichier > Exporter en page web), lisible par n'importe quel navigateur ou traitement de texte.
-  - Les boîtes « Ouvrir » et « Enregistrer sous » affichent la liste des fichiers. Si le document a été modifié, le Bloc-notes demande de l'enregistrer avant de fermer.
+  - Les boîtes « Ouvrir » et « Enregistrer sous » (toutes les applications) affichent les fichiers, avec un volet pour aller à Ce PC ou à un dossier personnel en un clic. Si le document a été modifié, le Bloc-notes demande de l'enregistrer avant de fermer.
 - **Terminal** : commandes `help`, `ls`, `cd`, `mkdir`, `rm` (corbeille ; `rm -f` : définitif), `disks`, `mount`, `eject`, `cat`, `write`, `cp`, `mv`, `df`, `mem`, `video`, `date`, `zip`, `unzip`, `edit`, `explorer`, `paint`, `cal`, `taskmgr`, `reboot`, `halt`… Il garde l'historique (flèches haut et bas), complète les noms avec Tab et colle le presse-papiers avec Ctrl+V.
-- **Calculatrice** : mode standard (pourcentage, 1/x, x², racine, ±), saisie au clavier, copier-coller (Ctrl+C, Ctrl+V) et historique des calculs (menu Affichage > Historique, ou quand la fenêtre est assez large).
+- **Calculatrice** (application installable) : mode standard (pourcentage, 1/x, x², racine, ±), saisie au clavier, copier-coller (Ctrl+C, Ctrl+V) et historique des calculs (menu Affichage > Historique, ou quand la fenêtre est assez large).
 - **Paramètres** :
   - Affichage : choix de la résolution, avec retour automatique au bout de 15 secondes si vous ne confirmez pas ;
   - Personnalisation : mode clair ou sombre, 6 couleurs d'accentuation, 4 fonds d'écran, écran de verrouillage ;
@@ -286,6 +307,10 @@ Disposition du disque :
 
 Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, applications Photos, Lecteur multimédia, Navigateur et Courrier : fichiers `ext_*.c` et `mod_*.c`) est lié à part, en 2,5 Mo, et rangé au secteur 30208 de l'image (2 Mo réservés entre la table d'allocation de FarfaFS et ses données). Le noyau le charge au démarrage (`ext.c`) ; l'installation sur disque dur le copie aussi. Les fichiers `inc/` remplacent la bibliothèque C standard pour ces bibliothèques.
 
+### Applications installables
+
+`build.sh` compile chaque dossier de `applications/` avec le SDK (`sdk/construire.sh`), comme le ferait n'importe quel développeur : les paquets `applications/*.fapp` sont rangés dans le module (`mod_apps_data.c`, produit par `tools/genapps.py`) et `tools/gencatalog.py` écrit `applications/catalogue.txt`. Publier une mise à jour : changer la version dans `application.txt`, reconstruire, pousser `applications/` sur GitHub ; FarfaOS la propose dans « Applications ». `mod_apps.c` lit les paquets, charge le programme (ELF 32 bits « position-independent », relocations `R_386_RELATIVE`) et lui donne l'API de `sdk/farfa.h`.
+
 ## Organisation des sources
 
 | Fichier | Rôle |
@@ -308,7 +333,10 @@ Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, app
 | `e1000.c`, `rtl.c` | Cartes Ethernet Intel et Realtek. |
 | `crypto.c`, `tls.c` | SHA-256, HKDF, X25519, AES-GCM ; client TLS 1.3. |
 | `loader.asm` | Décompression du noyau au démarrage. |
-| `app_*.c` | Applications (`app_install.c` : installation sur un disque dur ; `app_games.c` : Démineur, 2048, Serpent). |
+| `app_*.c` | Applications du système (`app_install.c` : installation sur un disque dur). |
+| `mod_apps.c` | Applications installables : paquets `.fapp`, chargement, API, fenêtre d'installation, application « Applications » et catalogue en ligne. |
+| `sdk/` | SDK : `farfa.h` (API), `farfa_rt.c`, `construire.sh`, `farfapack.py`, exemples. |
+| `applications/` | Applications intégrées (Calculatrice, Horloge, Démineur, 2048, Serpent) écrites avec le SDK, leurs paquets et le catalogue en ligne. |
 | `hda.c` | Carte son HD Audio. |
 | `ext.c`, `ext_*.c`, `mod_*.c` | Module complémentaire : chargement ; décodeurs ; Photos (`mod_photos.c`), Lecteur multimédia (`mod_media.c`), Navigateur (`mod_web.c`) et Courrier (`mod_mail.c`) ; archives ZIP (`mod_zip.c`). |
 | `clipboard.c` | Historique du presse-papiers. |

@@ -34,10 +34,11 @@ int name_has_ext(const char *n, const char *ext) {
 }
 int file_icon(int e) {
     if (FE(e)->flags & FS_F_VOLUME) return bdisks[fatvols_disk(e)].writable_hint && !bdisks[fatvols_disk(e)].installed ? IC_USB : IC_DRIVE;
-    if (FE(e)->flags & FS_F_DIR) return IC_FOLDER;
+    if (FE(e)->flags & FS_F_DIR) { int k = user_dir_kind(e); return k >= 0 ? IC_F_DESK + k : IC_FOLDER; }
     if (is_image_name(FE(e)->name)) return IC_IMAGE;
     if (name_has_ext(FE(e)->name, "mpg") || name_has_ext(FE(e)->name, "mpeg")) return IC_VIDEO;
     if (is_media_name(FE(e)->name)) return IC_AUDIO;
+    if (name_has_ext(FE(e)->name, "fapp")) return IC_APPS;
     return IC_DOC;
 }
 const char *file_type(int e) {
@@ -58,6 +59,7 @@ const char *file_type(int e) {
     if (name_has_ext(n, "mpg") || name_has_ext(n, "mpeg")) return "Vid\xc3\xa9o MPEG";
     if (name_has_ext(n, "txt")) return "Document texte";
     if (name_has_ext(n, "zip")) return "Dossier compress\xc3\xa9 (ZIP)";
+    if (name_has_ext(n, "fapp")) return "Application FarfaOS";
     if (name_has_ext(n, "fdoc")) return "Document mis en forme";
     if (name_has_ext(n, "html") || name_has_ext(n, "htm")) return "Page web";
     return "Fichier";
@@ -69,7 +71,8 @@ void shell_open(int e) {
     else if (is_image_name(FE(e)->name)) { if (need_ext()) photos_open(e); }
     else if (is_media_name(FE(e)->name)) { if (need_ext()) media_open(e); }
     else if (name_has_ext(FE(e)->name, "zip")) { if (need_ext()) zip_prompt(e); }
-    else notepad_open(e);
+    else if (name_has_ext(FE(e)->name, "fapp")) { if (need_ext()) xapp_install_prompt(e); }   /* installer l'application */
+    else { int x = ext_ok ? xapp_for_file(e) : -1; if (x >= 0) xapp_run(x, e); else notepad_open(e); }
 }
 int is_image_name(const char *n) {
     return name_has_ext(n, "jpg") || name_has_ext(n, "jpeg") || name_has_ext(n, "png") || name_has_ext(n, "gif") || name_has_ext(n, "bmp");
@@ -86,13 +89,19 @@ int need_ext(void) {                     /* applications du module complémentai
 }
 
 void app_launch(int app) {
+    if (app >= APP_X0) { if (need_ext()) xapp_run(app - APP_X0, -1); return; }
+    const char *m = app_moved(app);                 /* Calculatrice, Horloge, jeux : applications installables */
+    if (m) {
+        int x = need_ext() ? xapp_find(m) : -1;
+        if (x >= 0) xapp_run(x, -1);
+        else if (ext_ok) msgbox(NULL, "FarfaOS", "Cette application n'est pas install\xc3\xa9""e (voir l'application Applications).", MB_OK, NULL, NULL);
+        return;
+    }
     switch (app) {
     case APP_FILES: files_open(FS_ROOT); break;
     case APP_NOTEPAD: notepad_open(-1); break;
     case APP_TERM: term_open(); break;
-    case APP_CALC: calc_open(); break;
     case APP_SETTINGS: settings_open(0); break;
-    case APP_CLOCK: clock_open(); break;
     case APP_PAINT: paint_open(-1); break;
     case APP_TASKMGR: taskmgr_open(); break;
     case APP_CALENDAR: calendar_open(); break;
@@ -101,9 +110,7 @@ void app_launch(int app) {
     case APP_INSTALL: if (!bdisks[0].installed) install_open(); break;
     case APP_PHOTOS: if (need_ext()) photos_open(-1); break;
     case APP_MEDIA: if (need_ext()) media_open(-1); break;
-    case APP_MINES: mines_open(); break;
-    case APP_2048: g2048_open(); break;
-    case APP_SNAKE: snake_open(); break;
+    case APP_APPS: if (need_ext()) apps_open(); break;
     }
 }
 

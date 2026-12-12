@@ -41,6 +41,14 @@ static void set_cmds(int trash) {
     NCMDS = trash ? (int)(sizeof cmds_trash / sizeof cmds_trash[0]) : (int)(sizeof cmds_dir / sizeof cmds_dir[0]);
 }
 
+/* volet de navigation : Ce PC, dossiers de la racine (personnels d'abord), clés et disques */
+static int nav_list(int *out, int max) {
+    u16 roots[24];
+    int nr = fs_list(FS_ROOT, roots, 24), k = 0;
+    out[k++] = FS_ROOT;
+    for (int i = 0; i < nr && k < max; i++) if (FE(roots[i])->flags & 1) out[k++] = roots[i];
+    return k;
+}
 static int match(const char *name, const char *q) {
     int ln = strlen(name), lq = strlen(q);
     for (int p = 0; p + lq <= ln; p++) {
@@ -77,6 +85,10 @@ void files_refresh_all(void) {
 
 static int list_y(struct window *w) { return CY(w) + CMD_H + ADDR_H; }
 static int list_h(struct window *w) { return CH(w) - CMD_H - ADDR_H - STATUS_H; }
+static int nav_shown(struct window *w) {           /* éléments du volet qui tiennent, Corbeille comprise */
+    int nav[24], n = nav_list(nav, 24);
+    return MIN(n, MAX(1, (list_h(w) - 8 - 52) / 34));
+}
 static int rows(struct window *w) { return MAX(1, (list_h(w) - 32) / ROW); }
 
 static void go(struct files *f, int dir, int push) {
@@ -339,22 +351,18 @@ static void draw(struct window *w) {
     /* volet de navigation */
     int ly = list_y(w), lh = list_h(w);
     gfx_fill(x, ly, NAV_W, lh, T.side);
-    u16 roots[16];
-    int nr = fs_list(FS_ROOT, roots, 16), k = 0;
+    int nav[24], nn = nav_list(nav, 24), k = 0;
     int cur_root = tv ? -2 : f->dir;
     while (cur_root >= 0 && cur_root != FS_ROOT && FE(cur_root)->parent != FS_ROOT) cur_root = FE(cur_root)->parent;
-    for (int i = -1; i < nr; i++) {
-        int e = i < 0 ? FS_ROOT : roots[i];
-        if (i >= 0 && !(FE(e)->flags & 1)) continue;
-        int ny = ly + 8 + k * 34;
-        if (ny + 32 > ly + lh) break;
-        int act = (i < 0 && f->dir == FS_ROOT) || (i >= 0 && cur_root == e);
+    for (k = 0; k < nn; k++) {
+        int e = nav[k], ny = ly + 8 + k * 34;
+        if (k >= nav_shown(w)) break;
+        int act = (k == 0 && f->dir == FS_ROOT) || (k > 0 && cur_root == e);
         if (act) { gfx_round(x + 6, ny, NAV_W - 12, 32, 4, T.hover); gfx_round(x + 6, ny + 9, 3, 14, 1, T.accent); }
         else if (f->nav_hover == k) gfx_round(x + 6, ny, NAV_W - 12, 32, 4, T.hover);
-        gfx_blit(icon(i < 0 ? IC_FILES : file_icon(e), 16), 16, 16, x + (i < 0 ? 18 : 30), ny + 8, 255);
-        if (i < 0) gfx_text(&font_ui, x + 44, ny + 8, T.text, "Ce PC");
+        gfx_blit(icon(k == 0 ? IC_FILES : file_icon(e), 16), 16, 16, x + (k == 0 ? 18 : 30), ny + 8, 255);
+        if (k == 0) gfx_text(&font_ui, x + 44, ny + 8, T.text, "Ce PC");
         else gfx_text_ul(&font_ui, x + 56, ny + 8, T.text, FE(e)->name, NAV_W - 66);
-        k++;
     }
     {                                               /* Corbeille, séparée */
         int ny = ly + 8 + k * 34 + 10;
@@ -453,8 +461,7 @@ static int mouse(struct window *w, int ev, int mx, int my, int arg) {
         int ly = CMD_H + ADDR_H;
         if (mx < NAV_W) {
             hn = (my - ly - 8) / 34;
-            u16 roots[16]; int nr = fs_list(FS_ROOT, roots, 16), nk = 1;
-            for (int i = 0; i < nr; i++) if (FE(roots[i])->flags & 1) nk++;
+            int nk = nav_shown(w);
             if (my >= ly + 8 + nk * 34 + 10 && my < ly + 8 + nk * 34 + 42) hn = nk;
             else if (hn >= nk) hn = -1;
         }
@@ -471,13 +478,9 @@ static int mouse(struct window *w, int ev, int mx, int my, int arg) {
         f->search_focus = hb == B_SEARCH;
         if (hb && hb != B_SEARCH) { do_cmd(w, hb); return 1; }
         if (hn >= 0) {
-            u16 roots[16]; int nr = fs_list(FS_ROOT, roots, 16), k = 0, done = 0;
-            for (int i = -1; i < nr; i++) {
-                int e = i < 0 ? FS_ROOT : roots[i];
-                if (i >= 0 && !(FE(e)->flags & 1)) continue;
-                if (k++ == hn) { go(f, e, 1); done = 1; break; }
-            }
-            if (!done && hn == k) go(f, FS_TRASHV, 1);
+            int nav[24], nk = nav_shown(w);
+            nav_list(nav, 24);
+            if (hn < nk) go(f, nav[hn], 1); else go(f, FS_TRASHV, 1);
             return 1;
         }
         if (my >= CMD_H + ADDR_H && mx >= NAV_W) {
@@ -566,15 +569,10 @@ static int drop(struct window *w, int mx, int my) {
     int ly = CMD_H + ADDR_H;
     if (my < ly || my >= CH(w) - STATUS_H) return -1;
     if (mx < NAV_W) {
-        int hn = (my - ly - 8) / 34, k = 0;
-        u16 roots[16]; int nr = fs_list(FS_ROOT, roots, 16), nk = 1;
-        for (int i = 0; i < nr; i++) if (FE(roots[i])->flags & 1) nk++;
+        int hn = (my - ly - 8) / 34, nav[24], nk = nav_shown(w);
+        nav_list(nav, 24);
         if (my >= ly + 8 + nk * 34 + 10 && my < ly + 8 + nk * 34 + 42) return -2;
-        for (int i = -1; i < nr; i++) {
-            int e = i < 0 ? FS_ROOT : roots[i];
-            if (i >= 0 && !(FE(e)->flags & 1)) continue;
-            if (k++ == hn) return e == FS_ROOT ? -1 : e;
-        }
+        if (hn >= 1 && hn < nk) return nav[hn];
         return -1;
     }
     if (f->dir == FS_TRASHV) return -2;
@@ -587,7 +585,7 @@ static int drop(struct window *w, int mx, int my) {
 static const struct winops ops = { draw, mouse, key, close, NULL, NULL, drop };
 
 /* ---------- barre de menus ---------- */
-enum { MF_NEWWIN = 300, MF_CLOSE, MF_FIND, MF_PC, MF_DESK, MF_DOCS, MF_TRASH, MF_HELP };
+enum { MF_NEWWIN = 300, MF_CLOSE, MF_FIND, MF_PC, MF_TRASH, MF_HELP, MF_UD = 320 };
 static struct menu_item mf_file[] = {
     { "Nouvelle fen\xc3\xaatre\tCtrl+N", MF_NEWWIN, 0 }, { "Nouveau dossier", 201, 0 }, { "Nouveau document texte", 202, 0 },
     { "", 0, MI_SEP }, { "Ouvrir\tEntr\xc3\xa9""e", 100, 0 }, { "Ouvrir dans le Terminal", 203, 0 },
@@ -601,10 +599,12 @@ static struct menu_item mf_edit[] = {
 static struct menu_item mf_view[] = { { "Actualiser\tF5", 204, 0 } };
 static struct menu_item mf_go[] = {
     { "Pr\xc3\xa9""c\xc3\xa9""dent", B_BACK, 0 }, { "Dossier parent\tRetour arri\xc3\xa8re", B_UP, 0 }, { "", 0, MI_SEP },
-    { "Ce PC", MF_PC, 0 }, { "Bureau", MF_DESK, 0 }, { "Documents", MF_DOCS, 0 }, { "Corbeille", MF_TRASH, 0 } };
+    { "Ce PC", MF_PC, 0 }, { "Bureau", MF_UD + UD_DESK, 0 }, { "Documents", MF_UD + UD_DOCS, 0 }, { "Images", MF_UD + UD_PICS, 0 },
+    { "Musique", MF_UD + UD_MUSIC, 0 }, { "Vid\xc3\xa9os", MF_UD + UD_VIDEOS, 0 }, { "T\xc3\xa9l\xc3\xa9""chargements", MF_UD + UD_DL, 0 },
+    { "Corbeille", MF_TRASH, 0 } };
 static struct menu_item mf_help[] = { { "Raccourcis clavier", MF_HELP, 0 } };
 static const struct mbar_menu mf_bar[] = {
-    { "Fichier", mf_file, 16 }, { "\xc3\x89""dition", mf_edit, 5 }, { "Affichage", mf_view, 1 }, { "Aller \xc3\xa0", mf_go, 7 }, { "Aide", mf_help, 1 } };
+    { "Fichier", mf_file, 16 }, { "\xc3\x89""dition", mf_edit, 5 }, { "Affichage", mf_view, 1 }, { "Aller \xc3\xa0", mf_go, 11 }, { "Aide", mf_help, 1 } };
 static void set_off(struct menu_item *it, int n, int id, int off) {
     for (int i = 0; i < n; i++) if (it[i].id == id) it[i].flags = (it[i].flags & ~MI_OFF) | (off ? MI_OFF : 0);
 }
@@ -620,7 +620,7 @@ static void mf_prepare(void *ctx) {
     set_off(mf_file, 16, 102, !sel || tv || ro || !name_has_ext(FE(f->items[f->sel])->name, "zip"));
     set_off(mf_edit, 5, B_CUT, !sel || tv || vol); set_off(mf_edit, 5, B_COPY, !sel || tv || vol);
     set_off(mf_edit, 5, B_PASTE, !clip_ok() || tv || root); set_off(mf_edit, 5, MF_FIND, tv);
-    set_off(mf_go, 7, B_BACK, !f->nhist); set_off(mf_go, 7, B_UP, root);
+    set_off(mf_go, 11, B_BACK, !f->nhist); set_off(mf_go, 11, B_UP, root);
 }
 static void mf_cb(int id, void *ctx) {
     struct window *w = ctx;
@@ -631,7 +631,8 @@ static void mf_cb(int id, void *ctx) {
     case MF_CLOSE: win_close(w); return;
     case MF_FIND: f->search_focus = 1; win_invalidate(w); return;
     case MF_PC: go(f, FS_ROOT, 1); win_invalidate(w); return;
-    case MF_DESK: case MF_DOCS: { int e = fs_find(FS_ROOT, id == MF_DESK ? "Bureau" : "Documents"); if (e >= 0) go(f, e, 1); win_invalidate(w); return; }
+    case MF_UD + UD_DESK: case MF_UD + UD_DOCS: case MF_UD + UD_PICS: case MF_UD + UD_MUSIC: case MF_UD + UD_VIDEOS: case MF_UD + UD_DL:
+        go(f, user_dir(id - MF_UD), 1); win_invalidate(w); return;
     case MF_TRASH: go(f, FS_TRASHV, 1); win_invalidate(w); return;
     case MF_HELP:
         msgbox(w, "Explorateur", "Entr\xc3\xa9""e : ouvrir   \xe2\x80\xa2   Retour arri\xc3\xa8re : dossier parent   \xe2\x80\xa2   F2 : renommer\n"

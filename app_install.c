@@ -305,7 +305,7 @@ static void draw(struct window *w) {
     gfx_text(&font_title, x + 24, y + 18, T.text, "Installer FarfaOS sur un disque");
     if (I.state == 0) {
         text_lines(x + 24, y + 54, T.text2,
-            "FarfaOS et vos fichiers (Bureau, Documents) seront copi\xc3\xa9s sur le disque choisi.\n"
+            "FarfaOS et vos fichiers (Bureau, Documents, Images...) seront copi\xc3\xa9s sur le disque choisi.\n"
             "Tout ce que contient ce disque sera d\xc3\xa9""finitivement effac\xc3\xa9.");
         int ly = y + LIST_Y;
         if (!I.nd) {

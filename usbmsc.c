@@ -125,7 +125,7 @@ int msc_init(struct usb_dev *d, const u8 *cfg, int len) {
         if (uefi || !bdisks[0].sectors) { bdisks[0].sectors = m->blocks; strcpy(bdisks[0].iface, "USB"); bdisks[0].is_usb = 1; }
         m->disk = 0;
         usb_log("cle de demarrage reprise par le pilote USB");
-        if (!usb_booting) show_toast("Cl\xc3\xa9 syst\xc3\xa8me rebranch\xc3\xa9""e");
+        if (!usb_booting) notify("Cl\xc3\xa9 syst\xc3\xa8me rebranch\xc3\xa9""e");
         return 1;
     }
     int k = -1;

@@ -10,7 +10,7 @@ extern int net_autotime;
 #define MAXREG 96
 
 static const char *page_names[NPAGES] = {
-    "Affichage", "Personnalisation", "Souris", "Date et heure", "Stockage", "R\xc3\xa9seau", "Presse-papiers", "Barre des t\xc3\xa2""ches", "\xc3\x80 propos", "Sons" };
+    "Affichage", "Personnalisation", "Souris", "Date et heure", "Stockage", "R\xc3\xa9seau", "Presse-papiers", "Barre des t\xc3\xa2""ches", "Sons", "\xc3\x80 propos" };
 
 struct reg { int id, x, y, w, h; };
 static struct {
@@ -49,7 +49,10 @@ static void nav_glyph(int p, int x, int y, color c) {
     case 2: gfx_round_border(x + 3, y, 10, 16, 5, c); gfx_fill(x + 8, y + 2, 1, 4, c); break;
     case 3: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_line(x + 8, y + 8, x + 8, y + 4, 1.2f, c); gfx_line(x + 8, y + 8, x + 11, y + 10, 1.2f, c); break;
     case 4: gfx_round_border(x, y + 4, 16, 9, 2, c); gfx_circle(x + 12, y + 8, 1, c); gfx_fill(x + 3, y + 8, 5, 1, c); break;
-    case 8: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_fill(x + 7, y + 7, 2, 5, c); gfx_fill(x + 7, y + 4, 2, 2, c); break;
+    case 8: gfx_fill(x + 1, y + 5, 4, 6, c); gfx_line(x + 5, y + 5, x + 10, y + 1, 1.6f, c);     /* haut-parleur */
+            gfx_line(x + 5, y + 11, x + 10, y + 15, 1.6f, c); gfx_line(x + 10, y + 1, x + 10, y + 15, 1.6f, c);
+            gfx_line(x + 13, y + 5, x + 15, y + 8, 1.4f, c); gfx_line(x + 15, y + 8, x + 13, y + 11, 1.4f, c); break;
+    case 9: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_fill(x + 7, y + 7, 2, 5, c); gfx_fill(x + 7, y + 4, 2, 2, c); break;
     case 7: gfx_round_border(x, y + 1, 16, 14, 2, c); gfx_fill(x + 1, y + 10, 14, 1, c); gfx_fill(x + 4, y + 12, 2, 2, c); gfx_fill(x + 7, y + 12, 2, 2, c); gfx_fill(x + 10, y + 12, 2, 2, c); break;
     case 6: gfx_round_border(x + 2, y + 2, 12, 14, 2, c); gfx_round(x + 5, y, 6, 4, 1, c); gfx_fill(x + 5, y + 8, 6, 1, c); gfx_fill(x + 5, y + 11, 4, 1, c); break;
     case 5: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_line(x + 8, y + 1, x + 8, y + 15, 1.0f, c); gfx_line(x + 1, y + 8, x + 15, y + 8, 1.0f, c);
@@ -502,12 +505,14 @@ static int page_taskbar(int x, int y, int w) {
     for (int i = 0; i < n; i++) {
         struct pin *p = pin_get(i);
         int ry = y + 4 + i * rh, e = p->kind == PIN_FILE ? pin_resolve(i) : -1;
-        int ic = p->kind == PIN_APP ? app_icons[p->app] : e >= 0 ? file_icon(e) : IC_DOC;
+        int xi = p->kind == PIN_XAPP && ext_ok ? xapp_find(p->path) : -1;
+        int ic = p->kind == PIN_APP ? app_icon(p->app) : p->kind == PIN_XAPP ? (xi >= 0 ? IC_EXT + xi : IC_APPS) : e >= 0 ? file_icon(e) : IC_DOC;
         gfx_blit(icon(ic, 24), 24, 24, x + 18, ry + 14, p->kind == PIN_FILE && e < 0 ? 110 : 255);
         char lb[80]; strlcpy(lb, pin_label(i), 60);
         gfx_text(&font_ui, x + 56, ry + 8, T.text, lb);
         char sub[96];
         if (p->kind == PIN_APP) strcpy(sub, "Application");
+        else if (p->kind == PIN_XAPP) strcpy(sub, xi >= 0 ? "Application install\xc3\xa9""e" : "Application d\xc3\xa9sinstall\xc3\xa9""e");
         else { strlcpy(sub, p->path, 70); if (strlen(p->path) > 69) strlcat(sub, "...", sizeof sub); if (e < 0) strlcat(sub, "  (introuvable)", sizeof sub); }
         gfx_text(&font_sm, x + 56, ry + 28, T.text3, sub);
         int bx = x + w - 214;
@@ -666,8 +671,8 @@ static void draw(struct window *w) {
     case 5: end = page_net(cx, cy, cw); break;
     case 6: end = page_clip(cx, cy, cw); break;
     case 7: end = page_taskbar(cx, cy, cw); break;
-    case 8: end = page_about(cx, cy, cw); break;
-    case 9: end = page_sounds(cx, cy, cw); break;
+    case 8: end = page_sounds(cx, cy, cw); break;
+    case 9: end = page_about(cx, cy, cw); break;
     }
     gfx_clip_rect(old);
     S.content_h = end - cy;
@@ -760,7 +765,7 @@ static void click(int id, int mx) {
     case 902: cfg.ui_sound_style = 1; cfg_save(); audio_ui_event(0); return;
     case 903: audio_ui_event(0); return;
     case 910: case 911: case 912:
-        sound_pick_event = id - 910; filedlg(S.win, 0, FS_ROOT, NULL, sound_file_chosen, NULL); return;
+        sound_pick_event = id - 910; filedlg(S.win, 0, user_dir(UD_MUSIC), NULL, sound_file_chosen, NULL); return;
     case 920: case 921: case 922:
         memset(cfg.ui_sound_wav[id - 920], 0, sizeof cfg.ui_sound_wav[0]); cfg_save(); return;
     case 330: cfg.lock ^= 1; cfg_save(); return;
@@ -781,7 +786,7 @@ static void click(int id, int mx) {
     case 601: files_open(FS_TRASHV); return;
     case 611: case 612: case 613: case 614: case 615: case 616: case 617: format_dialog(S.win, id - 610); return;
     case 700: net_autotime = !net_autotime; return;
-    case 800: cfg.clip_off = !cfg.clip_off; if (cfg.clip_off) cliphist_clear(); cfg_save(); return;
+    case 800: cfg.clip_off = !cfg.clip_off; if (cfg.clip_off) cliphist_clear(); cfg_save(); taskbar_changed(); return;
     case 801: cfg.clip_keep = !cfg.clip_keep; cfg_save(); if (cfg.clip_keep) cliphist_save(); else { int e = fs_find(FS_ROOT, "presse-papiers.dat"); if (e >= 0) fs_delete(e); } return;
     case 802: cliphist_clear(); return;
     case 820: case 821: cfg.tb_left = id - 820; cfg_save(); invalidate_all(); return;

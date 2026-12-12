@@ -20,6 +20,12 @@ static volatile u8 *sd;                 /* descripteur du flux de sortie */
 static u8 *ring;
 static u32 wr;                          /* position d'écriture dans l'anneau */
 static int present;
+static u8 *custom_wav;
+static const u8 *custom_pcm;
+static u32 custom_bytes, custom_frames, custom_pos, custom_rate;
+static int custom_bits, custom_chans;
+static u32 wav_u32(const u8 *p);
+static u16 wav_u16(const u8 *p);
 int audio_volume = 80;                  /* 0 à 100 */
 char audio_name[64] = "Aucune carte son prise en charge";
 static char log_buf[1024];
@@ -269,9 +275,87 @@ void audio_write(const s16 *lr, int frames) {
 }
 void audio_poll(void) {                                 /* garde un peu de silence d'avance */
     if (!present) return;
+    if (custom_wav) {
+        s16 out[512 * 2];
+        u32 total_out = (u32)(((u64)custom_frames * 48000 + custom_rate - 1) / custom_rate);
+        int space = audio_space();
+        while (space > 0 && custom_pos < total_out) {
+            int n = MIN(space, 512);
+            n = MIN(n, (int)(total_out - custom_pos));
+            for (int i = 0; i < n; i++) {
+                u32 src = (u32)((u64)(custom_pos + i) * custom_rate / 48000);
+                if (src >= custom_frames) src = custom_frames - 1;
+                const u8 *p = custom_pcm + src * (custom_chans * custom_bits / 8);
+                int left, right;
+                if (custom_bits == 16) { left = (s16)wav_u16(p); right = custom_chans == 2 ? (s16)wav_u16(p + 2) : left; }
+                else { left = ((int)p[0] - 128) << 8; right = custom_chans == 2 ? ((int)p[1] - 128) << 8 : left; }
+                out[2*i] = left; out[2*i+1] = right;
+            }
+            audio_write(out, n); custom_pos += n; space -= n;
+        }
+        if (custom_pos >= total_out) { kfree(custom_wav); custom_wav = NULL; }
+    }
     u32 q = queued();
     while (q < MIN_AHEAD) { *(u32 *)(ring + wr) = 0; wr = (wr + 4) % RING; q += 4; }
 }
+/* Ouvre un WAV configuré. Formats PCM mono/stéréo 8/16 bits, conversion au fil de l'eau. */
+void kfree(void *p);
+static u32 wav_u32(const u8 *p) { return p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+static u16 wav_u16(const u8 *p) { return p[0] | (u16)p[1] << 8; }
+static int custom_start(int event) {
+    const char *path = cfg.ui_sound_wav[event];
+    if (!path[0]) return 0;
+    char tmp[64]; strcpy(tmp, path);
+    int l = strlen(tmp), cut = -1;
+    for (int i = 0; i < l; i++) if (tmp[i] == '/') cut = i;
+    int dir = FS_ROOT;
+    char name[FS_NAME];
+    if (cut >= 0) {
+        if (cut == 0) tmp[1] = 0; else tmp[cut] = 0;
+        dir = fs_resolve(FS_ROOT, tmp);
+        if (strlen(path + cut + 1) >= sizeof name) return 0;
+        strcpy(name, path + cut + 1);
+    } else { if (strlen(tmp) >= sizeof name) return 0; strcpy(name, tmp); }
+    if (dir < 0) return 0;
+    int ent = fs_find(dir, name), len = 0;
+    if (ent < 0 || fs_is_dir(ent)) return 0;
+    u8 *buf = fs_load(ent, 256 * 1024, &len);
+    if (!buf || len < 44 || memcmp(buf, "RIFF", 4) || memcmp(buf + 8, "WAVE", 4)) { if (buf) kfree(buf); return 0; }
+    int fmt = 0, bits = 0, chans = 0; u32 rate = 0; const u8 *pcm = NULL; u32 bytes = 0;
+    for (u32 p = 12; p + 8 <= (u32)len;) {
+        u32 n = wav_u32(buf + p + 4), end = p + 8 + n;
+        if (end > (u32)len) break;
+        if (!memcmp(buf + p, "fmt ", 4) && n >= 16) {
+            fmt = wav_u16(buf + p + 8); chans = wav_u16(buf + p + 10); rate = wav_u32(buf + p + 12); bits = wav_u16(buf + p + 22);
+        } else if (!memcmp(buf + p, "data", 4)) { pcm = buf + p + 8; bytes = n; }
+        p = end + (n & 1);
+    }
+    if (fmt != 1 || (bits != 8 && bits != 16) || chans < 1 || chans > 2 || rate < 4000 || rate > 96000 || !pcm) { kfree(buf); return 0; }
+    if (custom_wav) kfree(custom_wav);
+    custom_wav = buf; custom_pcm = pcm; custom_bytes = bytes; custom_bits = bits; custom_chans = chans; custom_rate = rate;
+    custom_frames = bytes / (chans * bits / 8); custom_pos = 0;
+    return custom_frames != 0;
+}
+
+/* Sons courts d'interface : ne se superposent pas à la musique ni aux autres événements. */
+void audio_ui_event(int event) {
+    if (!present || !cfg.ui_sounds || event < 0 || event > 2 || audio_queued_ms() > 80) return;
+    if (custom_wav) { kfree(custom_wav); custom_wav = NULL; }
+    if (custom_start(event)) return;
+    static s16 tone[2 * 960];                    /* 20 ms à 48 kHz, stéréo */
+    int hz = event == 1 ? 880 : event == 2 ? 440 : 660;
+    int period = 48000 / hz;
+    for (int i = 0; i < 960; i++) {
+        int phase = (i + (cfg.ui_sound_style ? period / 4 : 0)) % period;
+        int amp = phase < period / 2 ? 1800 : -1800;
+        /* enveloppe simple pour éviter le clic de début et de fin */
+        if (i < 120) amp = amp * i / 120;
+        if (i > 840) amp = amp * (960 - i) / 120;
+        tone[2 * i] = tone[2 * i + 1] = amp;
+    }
+    if (audio_space() >= 960) audio_write(tone, 960);
+}
+
 void audio_flush(void) {                                /* oublie ce qui était prévu (pause, saut) */
     if (!present) return;
     u32 p = hw_pos();

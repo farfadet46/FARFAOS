@@ -125,6 +125,7 @@ static void focus_next(void) {
 }
 
 struct window *win_create(int app, const char *title, int ic, int w, int h, const struct winops *ops, void *data) {
+    audio_ui_event(0);
     struct window *win = NULL;
     for (int i = 0; i < MAXWIN; i++) if (!wins[i].used) { win = &wins[i]; break; }
     if (!win) { show_toast("Trop de fen\xc3\xaatres ouvertes"); return NULL; }
@@ -205,6 +206,7 @@ void screen_resized(void) {
 }
 
 void show_toast(const char *t) {
+    audio_ui_event(1);
     strlcpy(toast_text, t, sizeof toast_text);
     toast_until = now_ms + 3000;
     inval_all_scr();

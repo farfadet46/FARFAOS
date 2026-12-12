@@ -1,0 +1,7 @@
+id          = demineur
+nom         = Démineur
+version     = 1.0.0
+auteur      = farfadet
+categorie   = jeux
+description = Trouvez toutes les mines sans en faire exploser une. Trois niveaux, records gardés.
+icone       = icone.png

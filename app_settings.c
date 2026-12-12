@@ -505,12 +505,14 @@ static int page_taskbar(int x, int y, int w) {
     for (int i = 0; i < n; i++) {
         struct pin *p = pin_get(i);
         int ry = y + 4 + i * rh, e = p->kind == PIN_FILE ? pin_resolve(i) : -1;
-        int ic = p->kind == PIN_APP ? app_icons[p->app] : e >= 0 ? file_icon(e) : IC_DOC;
+        int xi = p->kind == PIN_XAPP && ext_ok ? xapp_find(p->path) : -1;
+        int ic = p->kind == PIN_APP ? app_icon(p->app) : p->kind == PIN_XAPP ? (xi >= 0 ? IC_EXT + xi : IC_APPS) : e >= 0 ? file_icon(e) : IC_DOC;
         gfx_blit(icon(ic, 24), 24, 24, x + 18, ry + 14, p->kind == PIN_FILE && e < 0 ? 110 : 255);
         char lb[80]; strlcpy(lb, pin_label(i), 60);
         gfx_text(&font_ui, x + 56, ry + 8, T.text, lb);
         char sub[96];
         if (p->kind == PIN_APP) strcpy(sub, "Application");
+        else if (p->kind == PIN_XAPP) strcpy(sub, xi >= 0 ? "Application install\xc3\xa9""e" : "Application d\xc3\xa9sinstall\xc3\xa9""e");
         else { strlcpy(sub, p->path, 70); if (strlen(p->path) > 69) strlcat(sub, "...", sizeof sub); if (e < 0) strlcat(sub, "  (introuvable)", sizeof sub); }
         gfx_text(&font_sm, x + 56, ry + 28, T.text3, sub);
         int bx = x + w - 214;

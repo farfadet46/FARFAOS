@@ -184,6 +184,8 @@ void inputbox_secret(struct window *owner, const char *title, const char *prompt
                      void (*cb)(int, const char *, void *), void *ctx);   /* saisie masquée */
 void inputbox(struct window *owner, const char *title, const char *prompt, const char *init,
               void (*cb)(int ok, const char *text, void *ctx), void *ctx);
+void inputbox_long(struct window *owner, const char *title, const char *prompt, const char *init,
+                   void (*cb)(int ok, const char *text, void *ctx), void *ctx);   /* texte jusqu'à 127 caractères */
 void filedlg(struct window *owner, int save, int dir, const char *name,
              void (*cb)(int ok, int dir, const char *name, void *ctx), void *ctx);
 
@@ -233,9 +235,29 @@ void ui_ledit(int x, int y, int w, int h, struct ledit *e, int focused);
 
 /* ---------- applications ---------- */
 enum { APP_FILES, APP_NOTEPAD, APP_PAINT, APP_TERM, APP_CALC, APP_CALENDAR, APP_CLOCK, APP_TASKMGR, APP_SETTINGS,
-       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, NAPPS, APP_DIALOG = 99 };
+       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, APP_APPS, NAPPS, APP_DIALOG = 999 };   /* boîtes de dialogue : hors des numéros d'applications */
+/* Calculatrice, Horloge, Démineur, 2048 et Serpent sont devenues des applications installables :
+ * leurs anciens numéros (APP_CALC...) restent pour les épingles et le Terminal, et lancent l'application. */
 extern const char *app_names[NAPPS];
 extern const int app_icons[NAPPS];
+/* applications installables (mod_apps.c, module) : numéros APP_X0 + i, icônes IC_EXT + i */
+#define APP_X0 64
+#define XAPP_MAX 48
+#define NAPPS_ALL (APP_X0 + XAPP_MAX)
+const char *app_name(int a);            /* NULL si ce numéro n'est pas une application */
+int app_icon(int a);
+const char *app_moved(int a);           /* identifiant de l'application installable qui remplace a, ou NULL */
+struct xapp_pkg { const u8 *p; u32 n; };     /* applications intégrées (mod_apps_data.c, produit par build.sh) */
+void xapps_init(void);
+int xapp_n(void);
+const char *xapp_label(int i);          /* NULL si désinstallée */
+const char *xapp_ident(int i);
+int xapp_category(int i);               /* 1 bureautique ... 5 système */
+int xapp_find(const char *id);
+void xapp_run(int i, int file);
+int xapp_for_file(int e);
+void xapp_install_prompt(int e);
+void apps_open(void);
 void app_launch(int app);
 void files_open(int dir);
 void notepad_open(int entry);           /* -1 = nouveau document */
@@ -263,7 +285,7 @@ void web_open(const char *url);
 /* éléments épinglés à la barre des tâches (pins.c) */
 #define PIN_MAX 16
 #define PIN_PATH 200
-enum { PIN_APP, PIN_FILE };
+enum { PIN_APP, PIN_FILE, PIN_XAPP };            /* PIN_XAPP : application installable (path = identifiant) */
 struct pin { u8 kind, app; char path[PIN_PATH]; int e; u32 at; };
 int pin_count(void);
 struct pin *pin_get(int i);

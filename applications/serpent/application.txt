@@ -1,0 +1,7 @@
+id          = serpent
+nom         = Serpent
+version     = 1.0.0
+auteur      = farfadet
+categorie   = jeux
+description = Guidez le serpent avec les flèches, mangez les pommes et ne vous mordez pas la queue.
+icone       = icone.png

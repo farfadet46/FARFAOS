@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v01.033 (12/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.034 (12/12/2026)
 
 Un projet de **farfadet**.
 
@@ -9,6 +9,7 @@ La version 1.2 ajoute un vrai pilote USB (les clés, souris et claviers USB se b
 La version 1.3 agrandit le disque système (**FarfaFS 4** : toute la clé, jusqu'à 14 Go, fichiers jusqu'à 256 Mo) rend l'affichage beaucoup plus fluide sur les vrais PC et ajoute un **économiseur d'écran**, un **mot de passe de session**, **Photos**, un **Lecteur multimédia** (avec le son) et trois **jeux**.
 La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), avec ses propres pilotes de disques SATA (AHCI) et NVMe.
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
+La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -136,6 +137,19 @@ Un double-clic sur un fichier dans l'Explorateur (ou sur le Bureau) l'ouvre dans
 - **Sons d’interface** : Paramètres > Sons permet de les activer/désactiver et de choisir un style. On peut associer séparément un WAV à l’ouverture d’une fenêtre, aux notifications et aux boîtes de dialogue. Choisir un fichier WAV ou supprimer l’association rétablit le son système. Les fichiers personnalisés doivent être en PCM 8 ou 16 bits, mono ou stéréo, à 4–96 kHz, et faire au plus 256 Ko. Les sons d’interface ne coupent pas une musique déjà en cours.
 - Les fichiers sont chargés entièrement en mémoire : 256 Mo au plus.
 
+## Les applications installables
+
+Une application installable est un fichier **`.fapp`** : un petit programme compilé à part avec le SDK, son icône et sa description. FarfaOS l'installe et la met à jour **sans recompiler le système**.
+
+- **Installer** : double-clic sur un fichier `.fapp` (clé USB, Téléchargements…). Une fenêtre montre le nom, la version, l'auteur et la description, puis propose **Installer**, **Mettre à jour** (version plus récente), **Réinstaller** ou **Remplacer** (version plus ancienne). L'application apparaît aussitôt dans le menu Démarrer, dans sa catégorie.
+- **Application « Applications »** (menu Démarrer > Système) :
+  - **Installées** : toutes les applications avec leur version ; Ouvrir, Désinstaller, ou « Retirer la mise à jour » pour revenir à la version d'origine d'une application intégrée ; « Installer un fichier .fapp… ».
+  - **Catalogue en ligne** : liste des applications publiées sur le dépôt GitHub de FarfaOS (`applications/catalogue.txt`), avec **Installer**, **Mettre à jour** et **Tout mettre à jour**. Un clic sur l'adresse permet d'utiliser un autre catalogue (le vôtre, ou un serveur local pour tester).
+- **Applications intégrées** : Calculatrice, Horloge, Démineur, 2048 et Serpent sont maintenant des applications installables comme les autres (dossier `applications/` des sources), livrées avec le système. Une version plus récente, installée depuis un fichier ou le catalogue, les remplace sans recompiler FarfaOS.
+- Les paquets installés sont dans le dossier caché `/Applications` ; les données de chaque application (réglages, records, fichiers) dans `/Applications/Données/<identifiant>`.
+- **Sécurité** : une application a accès à tout le système et à vos fichiers (FarfaOS ne les isole pas les unes des autres). N'installez que des applications dont vous connaissez l'auteur. FarfaOS vérifie seulement que le paquet est complet (somme de contrôle) et bien formé.
+- **Créer vos applications** : voir le tutoriel PDF `Creer-une-application-FarfaOS.pdf` et le dossier `sdk` (en-tête `farfa.h`, exemples `bonjour` et `pense-bete`, script `construire.sh`). Il faut un Linux (ou WSL sous Windows) avec `gcc`, `binutils` et Python 3.
+
 ## Les jeux
 
 - **Démineur** : trois niveaux (Débutant 9 x 9, Intermédiaire 16 x 16, Expert 30 x 16). Clic gauche : ouvrir ; clic droit : drapeau ; clic sur un chiffre entouré de ses drapeaux : ouvre les cases voisines. Le premier clic ne tombe jamais sur une mine. Meilleur temps gardé pour chaque niveau.
@@ -239,7 +253,7 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
   - Un texte sans mise en forme reste un simple fichier `.txt` en UTF-8, comme sous Windows 10/11 ; les anciens fichiers (ANSI) gardent leur codage. Un texte mis en forme est enregistré au format de FarfaOS (`.fdoc` par défaut) et peut être exporté en page web (Fichier > Exporter en page web), lisible par n'importe quel navigateur ou traitement de texte.
   - Les boîtes « Ouvrir » et « Enregistrer sous » (toutes les applications) affichent les fichiers, avec un volet pour aller à Ce PC ou à un dossier personnel en un clic. Si le document a été modifié, le Bloc-notes demande de l'enregistrer avant de fermer.
 - **Terminal** : commandes `help`, `ls`, `cd`, `mkdir`, `rm` (corbeille ; `rm -f` : définitif), `disks`, `mount`, `eject`, `cat`, `write`, `cp`, `mv`, `df`, `mem`, `video`, `date`, `zip`, `unzip`, `edit`, `explorer`, `paint`, `cal`, `taskmgr`, `reboot`, `halt`… Il garde l'historique (flèches haut et bas), complète les noms avec Tab et colle le presse-papiers avec Ctrl+V.
-- **Calculatrice** : mode standard (pourcentage, 1/x, x², racine, ±), saisie au clavier, copier-coller (Ctrl+C, Ctrl+V) et historique des calculs (menu Affichage > Historique, ou quand la fenêtre est assez large).
+- **Calculatrice** (application installable) : mode standard (pourcentage, 1/x, x², racine, ±), saisie au clavier, copier-coller (Ctrl+C, Ctrl+V) et historique des calculs (menu Affichage > Historique, ou quand la fenêtre est assez large).
 - **Paramètres** :
   - Affichage : choix de la résolution, avec retour automatique au bout de 15 secondes si vous ne confirmez pas ;
   - Personnalisation : mode clair ou sombre, 6 couleurs d'accentuation, 4 fonds d'écran, écran de verrouillage ;
@@ -293,6 +307,10 @@ Disposition du disque :
 
 Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, applications Photos, Lecteur multimédia, Navigateur et Courrier : fichiers `ext_*.c` et `mod_*.c`) est lié à part, en 2,5 Mo, et rangé au secteur 30208 de l'image (2 Mo réservés entre la table d'allocation de FarfaFS et ses données). Le noyau le charge au démarrage (`ext.c`) ; l'installation sur disque dur le copie aussi. Les fichiers `inc/` remplacent la bibliothèque C standard pour ces bibliothèques.
 
+### Applications installables
+
+`build.sh` compile chaque dossier de `applications/` avec le SDK (`sdk/construire.sh`), comme le ferait n'importe quel développeur : les paquets `applications/*.fapp` sont rangés dans le module (`mod_apps_data.c`, produit par `tools/genapps.py`) et `tools/gencatalog.py` écrit `applications/catalogue.txt`. Publier une mise à jour : changer la version dans `application.txt`, reconstruire, pousser `applications/` sur GitHub ; FarfaOS la propose dans « Applications ». `mod_apps.c` lit les paquets, charge le programme (ELF 32 bits « position-independent », relocations `R_386_RELATIVE`) et lui donne l'API de `sdk/farfa.h`.
+
 ## Organisation des sources
 
 | Fichier | Rôle |
@@ -315,7 +333,10 @@ Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, app
 | `e1000.c`, `rtl.c` | Cartes Ethernet Intel et Realtek. |
 | `crypto.c`, `tls.c` | SHA-256, HKDF, X25519, AES-GCM ; client TLS 1.3. |
 | `loader.asm` | Décompression du noyau au démarrage. |
-| `app_*.c` | Applications (`app_install.c` : installation sur un disque dur ; `app_games.c` : Démineur, 2048, Serpent). |
+| `app_*.c` | Applications du système (`app_install.c` : installation sur un disque dur). |
+| `mod_apps.c` | Applications installables : paquets `.fapp`, chargement, API, fenêtre d'installation, application « Applications » et catalogue en ligne. |
+| `sdk/` | SDK : `farfa.h` (API), `farfa_rt.c`, `construire.sh`, `farfapack.py`, exemples. |
+| `applications/` | Applications intégrées (Calculatrice, Horloge, Démineur, 2048, Serpent) écrites avec le SDK, leurs paquets et le catalogue en ligne. |
 | `hda.c` | Carte son HD Audio. |
 | `ext.c`, `ext_*.c`, `mod_*.c` | Module complémentaire : chargement ; décodeurs ; Photos (`mod_photos.c`), Lecteur multimédia (`mod_media.c`), Navigateur (`mod_web.c`) et Courrier (`mod_mail.c`) ; archives ZIP (`mod_zip.c`). |
 | `clipboard.c` | Historique du presse-papiers. |

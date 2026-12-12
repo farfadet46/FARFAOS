@@ -15,9 +15,24 @@ u32 now_ms;
 
 const char *app_names[NAPPS] = { "Explorateur", "Bloc-notes", "Paint", "Terminal", "Calculatrice", "Calendrier",
                                  "Horloge", "Gestionnaire des t\xc3\xa2""ches", "Param\xc3\xa8tres", "Installer FarfaOS", "Navigateur",
-                                 "Photos", "Lecteur multim\xc3\xa9""dia", "D\xc3\xa9mineur", "2048", "Serpent", "Courrier" };
+                                 "Photos", "Lecteur multim\xc3\xa9""dia", "D\xc3\xa9mineur", "2048", "Serpent", "Courrier", "Applications" };
 const int app_icons[NAPPS] = { IC_FILES, IC_NOTEPAD, IC_PAINT, IC_TERMINAL, IC_CALC, IC_CALENDAR, IC_CLOCK,
-                               IC_TASKMGR, IC_SETTINGS, IC_INSTALL, IC_WEB, IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_MAIL };
+                               IC_TASKMGR, IC_SETTINGS, IC_INSTALL, IC_WEB, IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_MAIL, IC_APPS };
+const char *app_moved(int a) {
+    switch (a) { case APP_CALC: return "calculatrice"; case APP_CLOCK: return "horloge"; case APP_MINES: return "demineur";
+                 case APP_2048: return "2048"; case APP_SNAKE: return "serpent"; }
+    return NULL;
+}
+static int moved_ext(int a) { const char *m = app_moved(a); int i = m && ext_ok ? xapp_find(m) : -1; return i; }
+const char *app_name(int a) {
+    if (a >= 0 && a < NAPPS) { int i = moved_ext(a); return i >= 0 ? xapp_label(i) : app_names[a]; }
+    if (a >= APP_X0 && a < NAPPS_ALL && ext_ok) return xapp_label(a - APP_X0);
+    return NULL;
+}
+int app_icon(int a) {
+    if (a >= 0 && a < NAPPS) { int i = moved_ext(a); return i >= 0 ? IC_EXT + i : app_icons[a]; }
+    return a >= APP_X0 && a < NAPPS_ALL ? IC_EXT + a - APP_X0 : IC_DOC;
+}
 
 /* ---------- zones à redessiner ---------- */
 #define NDIRTY 24
@@ -253,15 +268,18 @@ static int menu_item_at(int mx, int my) {
 /* ---------- géométrie : barre des tâches, menu Démarrer ---------- */
 #define TB_SLOT 44
 /* emplacements : Démarrer, puis les éléments épinglés (pins.c), puis les applications ouvertes non épinglées */
-static int tb_list[NAPPS + PIN_MAX + 1], tb_pin[NAPPS + PIN_MAX + 1], tb_n;
+static int tb_list[NAPPS_ALL + PIN_MAX + 1], tb_pin[NAPPS_ALL + PIN_MAX + 1], tb_n;
 static void tb_build(void) {
     tb_n = 0;
     tb_list[tb_n] = -1; tb_pin[tb_n++] = -1;        /* Démarrer */
     for (int i = 0; i < pin_count(); i++) {
         struct pin *p = pin_get(i);
-        tb_list[tb_n] = p->kind == PIN_APP ? p->app : -2; tb_pin[tb_n++] = i;
+        int a = -2;
+        if (p->kind == PIN_APP) a = p->app;
+        else if (p->kind == PIN_XAPP && ext_ok) { int x = xapp_find(p->path); if (x >= 0) a = APP_X0 + x; }
+        tb_list[tb_n] = a; tb_pin[tb_n++] = i;
     }
-    for (int a = 0; a < NAPPS; a++)
+    for (int a = 0; a < NAPPS_ALL; a++)
         if (pin_find_app(a) < 0 && win_count_app(a) > 0) { tb_list[tb_n] = a; tb_pin[tb_n++] = -1; }
 }
 static int tb_count(void) { tb_build(); return tb_n; }
@@ -299,6 +317,7 @@ static const char *cat_desc[NCAT] = { "Toutes les applications de FarfaOS", "\xc
                                       "Fichiers, r\xc3\xa9glages et outils", "Les derniers fichiers modifi\xc3\xa9s" };
 static const int cat_icon[NCAT] = { IC_START, IC_NOTEPAD, IC_MEDIA, IC_WEB, IC_2048, IC_SETTINGS, IC_DOC };
 static int app_cat(int a) {
+    if (a >= APP_X0) return xapp_category(a - APP_X0);
     switch (a) {
     case APP_NOTEPAD: case APP_CALC: case APP_CALENDAR: case APP_CLOCK: return CAT_OFFICE;
     case APP_PHOTOS: case APP_MEDIA: case APP_PAINT: return CAT_MEDIA;
@@ -314,16 +333,19 @@ static int sm_apps(int *out) {
     int n = 0;
     for (int i = 0; i < NAPPS; i++) {
         if (i == APP_INSTALL && bdisks[0].installed) continue;   /* déjà installé : pas d'installateur */
+        if (app_moved(i)) continue;                              /* devenue application installable */
         if (sm_cat != CAT_ALL && app_cat(i) != sm_cat) continue;
         out[n++] = i;
     }
+    for (int i = 0; ext_ok && i < xapp_n(); i++)                 /* applications installables */
+        if (xapp_label(i) && (sm_cat == CAT_ALL || xapp_category(i) == sm_cat)) out[n++] = APP_X0 + i;
     if (sm_cat == CAT_ALL)
         for (int a = 1; a < n; a++)
-            for (int b = a; b > 0 && stricmp(app_names[out[b - 1]], app_names[out[b]]) > 0; b--) { int t = out[b]; out[b] = out[b - 1]; out[b - 1] = t; }
+            for (int b = a; b > 0 && stricmp(app_name(out[b - 1]), app_name(out[b])) > 0; b--) { int t = out[b]; out[b] = out[b - 1]; out[b - 1] = t; }
     return n;
 }
 static int sm_cat_count(int c) {
-    int save = sm_cat, l[NAPPS];
+    int save = sm_cat, l[NAPPS_ALL];
     sm_cat = c; int n = sm_apps(l); sm_cat = save;
     return n;
 }
@@ -361,6 +383,10 @@ static void find_recent(void) {
     if (!fs_ok) return;
     for (int i = 0; i < FS_NENT; i++) {
         if (!FE(i)->name[0] || (FE(i)->flags & (FS_F_DIR | FS_F_HIDDEN)) || fs_in_trash(i)) continue;
+        int hid = 0;                                 /* dans un dossier caché (données des applications) : non */
+        for (int d = FE(i)->parent, g = 0; d != FS_ROOT && d >= 0 && d < FS_NENT && g < 32; d = FE(d)->parent, g++)
+            if (FE(d)->flags & FS_F_HIDDEN) { hid = 1; break; }
+        if (hid) continue;
         u32 k = date_key(i);
         int p = nrecent < 10 ? nrecent++ : 10;
         if (p == 10) { if (k <= date_key(recent[9])) continue; p = 9; }
@@ -698,7 +724,7 @@ static void draw_taskbar(void) {
     for (int i = 0; i < tb_count(); i++) {
         int x, y; tb_slot(i, &x, &y);
         int app = tb_app(i), fe = -1, alpha = 255;
-        int ic = i == 0 ? IC_START : app >= 0 ? app_icons[app] : IC_DOC;
+        int ic = i == 0 ? IC_START : app >= 0 ? app_icon(app) : IC_DOC;
         if (app == -2) { fe = pin_resolve(tb_pinof(i)); if (fe >= 0) ic = file_icon(fe); else alpha = 110; }
         int running = app >= 0 && win_count_app(app) > 0;
         int active = app >= 0 && focus && (focus->app == app || (focus->owner && focus->owner->app == app));
@@ -754,7 +780,7 @@ static void draw_tooltip(void) {
     if (!tip_shown || tb_hover < 0 || tb_hover >= tb_count()) return;
     if (tbd_on) return;
     int app = tb_app(tb_hover);
-    const char *s = tb_hover == 0 ? "D\xc3\xa9marrer" : app >= 0 ? app_names[app] : pin_label(tb_pinof(tb_hover));
+    const char *s = tb_hover == 0 ? "D\xc3\xa9marrer" : app >= 0 ? app_name(app) : pin_label(tb_pinof(tb_hover));
     char buf[120];
     if (app == -2 && pin_resolve(tb_pinof(tb_hover)) < 0) { sprintf(buf, "%.90s (introuvable)", s); s = buf; }
     int x, y; tb_slot(tb_hover, &x, &y);
@@ -797,7 +823,7 @@ static int sm_hit(void) {                         /* élément du menu sous la s
     if (sm_cat == CAT_RECENT) {
         for (int k = 0; k < nrecent; k++) { int x, y, w; sm_recent_rect(k, &x, &y, &w); if (ui_hit(mx, my, x, y, w, 46)) return 50 + k; }
     } else {
-        int list[NAPPS], n = sm_apps(list);
+        int list[NAPPS_ALL], n = sm_apps(list);
         for (int k = 0; k < n; k++) { int x, y; sm_tile(k, &x, &y); if (y + SM_TILE_H <= sm_y() + sm_h() - SM_FOOT && ui_hit(mx, my, x, y, sm_tile_w(), SM_TILE_H - 4)) return k; }
     }
     if (ui_hit(mx, my, sm_x() + 24, sm_y() + sm_h() - 52, 170, 40)) return 90;
@@ -806,8 +832,8 @@ static int sm_hit(void) {                         /* élément du menu sous la s
 }
 static void sm_draw_tile(int tx, int ty, int cw, int app, int hov) {
     if (hov) gfx_round(tx + 2, ty, cw - 4, SM_TILE_H - 4, 6, T.hover);
-    gfx_blit(icon(app_icons[app], 32), 32, 32, tx + (cw - 32) / 2, ty + 10, 255);
-    const char *nm = app_names[app];
+    gfx_blit(icon(app_icon(app), 32), 32, 32, tx + (cw - 32) / 2, ty + 10, 255);
+    const char *nm = app_name(app);
     int lw = text_w(&font_sm, nm);
     if (lw <= cw - 8) gfx_text(&font_sm, tx + (cw - lw) / 2, ty + 50, T.text, nm);
     else {                                          /* nom long : deux lignes */
@@ -857,7 +883,7 @@ static void draw_start(void) {
             gfx_text(&font_sm, rx + 50, ry2 + 25, T.text2, d);
         }
     } else {
-        int list[NAPPS], n = sm_apps(list);
+        int list[NAPPS_ALL], n = sm_apps(list);
         for (int k = 0; k < n; k++) {
             int tx, ty; sm_tile(k, &tx, &ty);
             if (ty + SM_TILE_H > y + h - SM_FOOT) break;
@@ -1256,7 +1282,7 @@ static int dnd_target(void) {
 static void dnd_update(void) {
     int d = dnd_target(), e = dnd_pend;
     dnd_dest = d; dnd_copy = 0;
-    if (d == -3) { sprintf(dnd_label, "Ouvrir avec %s", app_names[dnd_app_win->app]); return; }
+    if (d == -3) { sprintf(dnd_label, "Ouvrir avec %s", app_name(dnd_app_win->app)); return; }
     if (d == -4) {
         if (pin_find_entry(e) >= 0) { dnd_dest = -1; strcpy(dnd_label, "D\xc3\xa9j\xc3\xa0 \xc3\xa9pingl\xc3\xa9 \xc3\xa0 la barre des t\xc3\xa2""ches"); }
         else strcpy(dnd_label, "\xc3\x89pingler \xc3\xa0 la barre des t\xc3\xa2""ches");
@@ -1290,9 +1316,9 @@ static void tb_app_pin_toggle(int app) {
 static void tbd_inval(void) { inval_scr(0, scr_h - TASKBAR_H, scr_w, TASKBAR_H); inval_scr(mouse_x - 40, mouse_y - 80, 600, 200); }
 static void draw_dnd(void) {
     if (tbd_on && tbd_out) {                      /* icône épinglée tirée hors de la barre */
-        int app = tb_app(tbd_slot), ic = app >= 0 ? app_icons[app] : IC_DOC;
+        int app = tb_app(tbd_slot), ic = app >= 0 ? app_icon(app) : IC_DOC;
         if (app == -2) { int fe = pin_resolve(tb_pinof(tbd_slot)); if (fe >= 0) ic = file_icon(fe); }
-        const char *nm = app >= 0 ? app_names[app] : pin_label(tb_pinof(tbd_slot));
+        const char *nm = app >= 0 ? app_name(app) : pin_label(tb_pinof(tbd_slot));
         const char *lb = "D\xc3\xa9tacher de la barre des t\xc3\xa2""ches";
         int x = mouse_x + 14, y = mouse_y + 16, w = MAX(text_w(&font_ui, nm), text_w(&font_sm, lb)) + 56;
         if (y + 50 > scr_h - TASKBAR_H) y = mouse_y - 62;
@@ -1430,6 +1456,7 @@ static void pin_open(int p) {
     struct pin *q = pin_get(p);
     if (!q) return;
     if (q->kind == PIN_APP) { taskbar_activate(q->app); return; }
+    if (q->kind == PIN_XAPP) { int x = ext_ok ? xapp_find(q->path) : -1; if (x >= 0) { taskbar_activate(APP_X0 + x); return; } }
     q->at = 0;
     int e = pin_resolve(p);
     if (e >= 0) { shell_open(e); return; }
@@ -1465,7 +1492,7 @@ static void tb_slot_menu(int s) {
     tbm_app = a; tbm_pin = tb_pinof(s);
     const char *unpin = "D\xc3\xa9tacher de la barre des t\xc3\xa2""ches";
     if (a >= 0) {
-        strlcpy(tbm_name, app_names[a], sizeof tbm_name);
+        strlcpy(tbm_name, app_name(a), sizeof tbm_name);
         tbm_items[n++] = (struct menu_item){ tbm_name, 20, 0 };
         tbm_items[n++] = (struct menu_item){ "", 0, MI_SEP };
         tbm_items[n++] = (struct menu_item){ tbm_pin >= 0 ? unpin : "\xc3\x89pingler \xc3\xa0 la barre des t\xc3\xa2""ches", 21, 0 };
@@ -1818,7 +1845,7 @@ static void on_down(int right) {
     int th = tb_at(mouse_x, mouse_y);
     if (start_open) {
         if (ui_hit(mouse_x, mouse_y, sm_x(), sm_y(), sm_w(), sm_h())) {
-            int h = sm_hit(), list[NAPPS], n = sm_apps(list);
+            int h = sm_hit(), list[NAPPS_ALL], n = sm_apps(list);
             if (right) {
                 if (h >= 0 && h < 50 && h < n) sm_item_menu(list[h], -1);
                 else if (h >= 50 && h < 50 + nrecent) sm_item_menu(-1, recent[h - 50]);
@@ -2055,6 +2082,7 @@ void desktop_run(void) {
     wallpaper_build();
     mouse_x = scr_w / 2; mouse_y = scr_h / 2;
     lock_on = 0;
+    if (ext_ok) xapps_init();                   /* applications installables (avant les épingles) */
     pins_load();
     cliphist_load();
     audio_volume = cfg.qs_vol ? MIN(100, cfg.qs_vol - 1) : 80;     /* réglages rapides enregistrés */
@@ -2131,7 +2159,6 @@ void desktop_run(void) {
         struct key_event k;
         while (kbd_get(&k)) { busy = 1; last_input = now_ms; on_key(&k); }
         { static u32 last_half; if (now_ms - last_half >= 500) { last_half = now_ms; term_blink(); } }
-        clock_fast();
         install_step();
         cliphist_tick();
         /* une fois par seconde */

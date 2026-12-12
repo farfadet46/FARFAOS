@@ -421,6 +421,16 @@ def ic_mail(im):
     d.line([(216, 188), (152, 124)], fill=(255, 255, 255, 150), width=10)
 
 
+def ic_apps(im):
+    """Applications : quatre tuiles arrondies de couleur"""
+    shadow(im, (36, 36, 220, 220), 28)
+    cols = [((66, 133, 244, 255), (25, 103, 210, 255)), ((52, 168, 83, 255), (24, 128, 56, 255)),
+            ((251, 188, 5, 255), (234, 134, 0, 255)), ((234, 67, 53, 255), (197, 34, 31, 255))]
+    for k, (c1, c2) in enumerate(cols):
+        x, y = 36 + (k % 2) * 96, 36 + (k // 2) * 96
+        rounded(im, (x, y, x + 88, y + 88), 22, vgrad((89, 89), c1, c2))
+
+
 GLYPH = (176, 104, 0, 255)
 
 
@@ -464,7 +474,8 @@ ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal)
          ('usb', ic_usb), ('drive', ic_drive), ('install', ic_install), ('web', ic_web),
          ('photos', ic_photos), ('media', ic_media), ('mines', ic_mines), ('g2048', ic_2048),
          ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)] + \
-        [('f_' + k, (lambda k: lambda im: ufolder(im, k))(k)) for k in ('desk', 'docs', 'pics', 'music', 'videos', 'dl')]
+        [('f_' + k, (lambda k: lambda im: ufolder(im, k))(k)) for k in ('desk', 'docs', 'pics', 'music', 'videos', 'dl')] + \
+        [('apps', ic_apps)]
 
 
 def to_bytes(im):
@@ -520,7 +531,9 @@ def main():
     out.append(f'    for (int i = 0; i < {n}; i++) {{ icon_tab[i][0] = p; p += 256; icon_tab[i][1] = p; p += 576; icon_tab[i][2] = p; p += 1024; }}')
     out.append('    for (int i = 0; i < 3; i++) { cursor_img[i] = p; p += 32 * 48; }')
     out.append('}')
+    out.append('extern int ext_ok;')
     out.append('const u32 *icon(int id, int size) {')
+    out.append('  if (id >= IC_EXT && ext_ok) return xapp_icon(id - IC_EXT, size);   /* applications installables */')
     out.append('  if (id < 0 || id >= IC_COUNT) id = 0;')
     out.append('  return icon_tab[id][size <= 16 ? 0 : (size <= 24 ? 1 : 2)];')
     out.append('}')

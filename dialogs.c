@@ -188,24 +188,26 @@ static int ib_close(struct window *w) {
 static const struct winops ib_ops = { ib_draw, ib_mouse, ib_key, ib_close, NULL };
 
 static void inputbox_ex(struct window *owner, const char *title, const char *prompt, const char *init,
-                        void (*cb)(int, const char *, void *), void *ctx, int secret) {
+                        void (*cb)(int, const char *, void *), void *ctx, int secret, int max) {
     struct ibox *b = !iboxes[0].used ? &iboxes[0] : &iboxes[1];
     memset(b, 0, sizeof *b);
     b->used = 1;
     strlcpy(b->prompt, prompt, sizeof b->prompt);
-    b->e.max = secret ? 63 : FS_NAME - 1;
+    b->e.max = max ? max : secret ? 63 : FS_NAME - 1;
     b->e.secret = secret;
     ledit_set(&b->e, init ? init : "");
-    if (!secret) ledit_select_stem(&b->e);
+    if (!secret && !max) ledit_select_stem(&b->e);
     b->cb = cb; b->ctx = ctx; b->hover = b->press = -1;
     if (!make_modal(owner, title, IC_DOC, 440, TITLE_H + 180, &ib_ops, b)) { b->used = 0; if (cb) cb(0, "", ctx); }
 }
 void inputbox(struct window *owner, const char *title, const char *prompt, const char *init,
-              void (*cb)(int, const char *, void *), void *ctx) { inputbox_ex(owner, title, prompt, init, cb, ctx, 0); }
+              void (*cb)(int, const char *, void *), void *ctx) { inputbox_ex(owner, title, prompt, init, cb, ctx, 0, 0); }
+void inputbox_long(struct window *owner, const char *title, const char *prompt, const char *init,
+                   void (*cb)(int, const char *, void *), void *ctx) { inputbox_ex(owner, title, prompt, init, cb, ctx, 0, 127); }
 
 void inputbox_secret(struct window *owner, const char *title, const char *prompt,
                      void (*cb)(int, const char *, void *), void *ctx) {
-    inputbox_ex(owner, title, prompt, "", cb, ctx, 1);
+    inputbox_ex(owner, title, prompt, "", cb, ctx, 1, 0);
 }
 
 /* ---------- Ouvrir / Enregistrer sous ---------- */

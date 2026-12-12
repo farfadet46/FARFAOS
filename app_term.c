@@ -354,9 +354,9 @@ static void run(struct term *t, char *line) {
     } else if (!strcmp(c, "explorer") || !strcmp(c, "files")) {
         int d = argc > 1 ? fs_resolve(t->cwd, argv[1]) : t->cwd;
         if (d == -1) err(t, "Dossier introuvable."); else files_open(d);
-    } else if (!strcmp(c, "calc")) calc_open();
+    } else if (!strcmp(c, "calc")) app_launch(APP_CALC);
     else if (!strcmp(c, "settings") || !strcmp(c, "config")) settings_open(0);
-    else if (!strcmp(c, "clock")) clock_open();
+    else if (!strcmp(c, "clock")) app_launch(APP_CLOCK);
     else if (!strcmp(c, "paint")) paint_open(-1);
     else if (!strcmp(c, "taskmgr")) taskmgr_open();
     else if (!strcmp(c, "calendar") || !strcmp(c, "cal")) calendar_open();

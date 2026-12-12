@@ -109,6 +109,12 @@ static int eth_send(const u8 *dst, u16 type, const u8 *payload, int len) {
 /* ---------- ARP ---------- */
 struct arpent { u32 ip; u8 mac[6]; u32 t; };
 static struct arpent arpc[16];
+static int in_poll;
+/* Paquets en attente d'une réponse ARP : depuis la boucle réseau (NTP, réponses ICMP, TCP...),
+ * on ne peut pas attendre la réponse (net_poll ne se rappelle pas lui-même), et attendre
+ * bloquerait tout l'affichage. Le paquet est gardé et part dès que la réponse arrive. */
+#define NPEND 4
+static struct { u32 hop, t; int len; u8 d[1500]; } pend[NPEND];
 static void arp_store(u32 ip, const u8 *mac) {
     int k = 0;
     for (int i = 0; i < 16; i++) {
@@ -116,6 +122,8 @@ static void arp_store(u32 ip, const u8 *mac) {
         if (arpc[i].t < arpc[k].t) k = i;
     }
     arpc[k].ip = ip; memcpy(arpc[k].mac, mac, 6); arpc[k].t = ms_now() | 1;
+    for (int i = 0; i < NPEND; i++)
+        if (pend[i].len && pend[i].hop == ip) { int n = pend[i].len; pend[i].len = 0; eth_send(mac, 0x0800, pend[i].d, n); }
 }
 static void arp_request(u32 ip) {
     u8 p[28];
@@ -163,6 +171,18 @@ int ip_send(u32 dst, u8 proto, const u8 *payload, int len) {
     u32 hop = dst;
     if (dst != 0xFFFFFFFF && (dst & netcfg.mask) != (netcfg.ip & netcfg.mask)) hop = netcfg.gw;
     u8 mac[6];
+    if (in_poll && hop != 0xFFFFFFFF) {              /* dans la boucle réseau : jamais d'attente */
+        for (int i = 0; i < 16; i++) if (arpc[i].ip == hop && arpc[i].t) return eth_send(arpc[i].mac, 0x0800, pk, 20 + len);
+        u32 now = ms_now();
+        int k = 0;
+        for (int i = 0; i < NPEND; i++) {
+            if (!pend[i].len || now - pend[i].t > 3000) { k = i; break; }
+            if ((int)(pend[i].t - pend[k].t) < 0) k = i;   /* file pleine : remplace le plus ancien */
+        }
+        pend[k].hop = hop; pend[k].t = now; pend[k].len = 20 + len; memcpy(pend[k].d, pk, 20 + len);
+        arp_request(hop);
+        return len;
+    }
     if (!arp_lookup(hop, mac)) return -1;
     return eth_send(mac, 0x0800, pk, 20 + len);
 }
@@ -336,6 +356,7 @@ static void dhcp_input(const u8 *p, int len) {
         netcfg.state = 2;
         char a[20]; ip_str(netcfg.ip, a);
         net_log("DHCP : %s (%s)", a, netcfg.nif->name);
+        if (netcfg.gw) arp_request(netcfg.gw);                      /* routeur connu d'avance */
         if (!was) {
             static char m[80];
             sprintf(m, "Connect\xc3\xa9 \xc3\xa0 Internet (%s)", netcfg.nif->kind);
@@ -361,7 +382,6 @@ static void dhcp_tick(void) {
 static int ntp_state, ntp_sock = -1, ntp_tries;
 int net_autotime = 1;
 static void ntp_auto(void);
-static int in_poll;
 static u32 last_link_check;
 void net_poll(void) {
     if (in_poll) return;

@@ -18,9 +18,13 @@ int cfg_found;                          /* réglages trouvés sur le disque */
 void cfg_load(void) {
     static u8 sec[512];
     memset(&cfg, 0, sizeof cfg);
-    cfg.w = 1024; cfg.h = 768; cfg.mspeed = 3; cfg.dbl = 1; cfg.wheel = 3; cfg.lock = 1;
-    if (disk_read(CFG_LBA, 1, sec) && !memcmp(sec, "MCF3", 4)) { memcpy(&cfg, sec, sizeof cfg); cfg_found = 1; }
-    memcpy(cfg.magic, "MCF3", 4);
+    cfg.w = 1024; cfg.h = 768; cfg.mspeed = 3; cfg.dbl = 1; cfg.wheel = 3; cfg.lock = 1; cfg.ui_sounds = 1;
+    if (disk_read(CFG_LBA, 1, sec) && !memcmp(sec, "MCF4", 4)) { memcpy(&cfg, sec, sizeof cfg); cfg_found = 1; }
+    else if (disk_read(CFG_LBA, 1, sec) && !memcmp(sec, "MCF3", 4)) {
+        memcpy(&cfg, sec, __builtin_offsetof(struct config, ui_sounds));
+        cfg.ui_sounds = 1; cfg.ui_sound_style = 0; cfg_found = 1;
+    }
+    memcpy(cfg.magic, "MCF4", 4);
     if (cfg.accent >= NACCENTS) cfg.accent = 0;
     if (cfg.wallpaper >= NWALLS) cfg.wallpaper = 0;
     if (cfg.mspeed > 6) cfg.mspeed = 3;
@@ -29,6 +33,9 @@ void cfg_load(void) {
     if (cfg.wheel < 1 || cfg.wheel > 10) cfg.wheel = 3;
     if (cfg.pw_set > 1) cfg.pw_set = 0;
     cfg.pw_hint[sizeof cfg.pw_hint - 1] = 0;
+    for (int i = 0; i < 3; i++) cfg.ui_sound_wav[i][sizeof cfg.ui_sound_wav[i] - 1] = 0;
+    if (cfg.ui_sounds > 1) cfg.ui_sounds = 1;
+    if (cfg.ui_sound_style > 1) cfg.ui_sound_style = 0;
 }
 
 void cfg_save(void) {

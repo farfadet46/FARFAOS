@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v01.032 (12/12/2026)
+# FarfaOS 2 — version FarfaOS2 v01.033 (12/12/2026)
 
 Un projet de **farfadet**.
 
@@ -133,6 +133,7 @@ Un double-clic sur un fichier dans l'Explorateur (ou sur le Bureau) l'ouvre dans
 - **Vidéos des téléphones (MP4)** : FarfaOS ne sait pas lire le H.264 (trop lourd pour lui). Convertissez-les sur un autre ordinateur avec ffmpeg :
   `ffmpeg -i video.mp4 -c:v mpeg1video -q:v 4 -vf scale=640:-2 -c:a mp2 -b:a 192k video.mpg`
 - **Le son** : FarfaOS gère les cartes son **HD Audio** (presque tous les PC depuis 2006). Il cherche les sorties du codec (haut-parleurs, casque, sortie ligne) et les active toutes. La commande `son` du Terminal indique la carte et ce qui a été trouvé. Sans carte son reconnue, la lecture se fait en silence.
+- **Sons d’interface** : Paramètres > Sons permet de les activer/désactiver et de choisir un style. On peut associer séparément un WAV à l’ouverture d’une fenêtre, aux notifications et aux boîtes de dialogue. Choisir un fichier WAV ou supprimer l’association rétablit le son système. Les fichiers personnalisés doivent être en PCM 8 ou 16 bits, mono ou stéréo, à 4–96 kHz, et faire au plus 256 Ko. Les sons d’interface ne coupent pas une musique déjà en cours.
 - Les fichiers sont chargés entièrement en mémoire : 256 Mo au plus.
 
 ## Les jeux

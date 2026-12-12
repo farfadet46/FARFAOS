@@ -6,11 +6,11 @@ extern int usb_mice;
 extern int net_autotime;
 
 #define NAV_W 250
-#define NPAGES 9
+#define NPAGES 10
 #define MAXREG 96
 
 static const char *page_names[NPAGES] = {
-    "Affichage", "Personnalisation", "Souris", "Date et heure", "Stockage", "R\xc3\xa9seau", "Presse-papiers", "Barre des t\xc3\xa2""ches", "\xc3\x80 propos" };
+    "Affichage", "Personnalisation", "Souris", "Date et heure", "Stockage", "R\xc3\xa9seau", "Presse-papiers", "Barre des t\xc3\xa2""ches", "Sons", "\xc3\x80 propos" };
 
 struct reg { int id, x, y, w, h; };
 static struct {
@@ -49,7 +49,10 @@ static void nav_glyph(int p, int x, int y, color c) {
     case 2: gfx_round_border(x + 3, y, 10, 16, 5, c); gfx_fill(x + 8, y + 2, 1, 4, c); break;
     case 3: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_line(x + 8, y + 8, x + 8, y + 4, 1.2f, c); gfx_line(x + 8, y + 8, x + 11, y + 10, 1.2f, c); break;
     case 4: gfx_round_border(x, y + 4, 16, 9, 2, c); gfx_circle(x + 12, y + 8, 1, c); gfx_fill(x + 3, y + 8, 5, 1, c); break;
-    case 8: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_fill(x + 7, y + 7, 2, 5, c); gfx_fill(x + 7, y + 4, 2, 2, c); break;
+    case 8: gfx_fill(x + 1, y + 5, 4, 6, c); gfx_line(x + 5, y + 5, x + 10, y + 1, 1.6f, c);     /* haut-parleur */
+            gfx_line(x + 5, y + 11, x + 10, y + 15, 1.6f, c); gfx_line(x + 10, y + 1, x + 10, y + 15, 1.6f, c);
+            gfx_line(x + 13, y + 5, x + 15, y + 8, 1.4f, c); gfx_line(x + 15, y + 8, x + 13, y + 11, 1.4f, c); break;
+    case 9: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_fill(x + 7, y + 7, 2, 5, c); gfx_fill(x + 7, y + 4, 2, 2, c); break;
     case 7: gfx_round_border(x, y + 1, 16, 14, 2, c); gfx_fill(x + 1, y + 10, 14, 1, c); gfx_fill(x + 4, y + 12, 2, 2, c); gfx_fill(x + 7, y + 12, 2, 2, c); gfx_fill(x + 10, y + 12, 2, 2, c); break;
     case 6: gfx_round_border(x + 2, y + 2, 12, 14, 2, c); gfx_round(x + 5, y, 6, 4, 1, c); gfx_fill(x + 5, y + 8, 6, 1, c); gfx_fill(x + 5, y + 11, 4, 1, c); break;
     case 5: gfx_ring(x + 8, y + 8, 7, 1, c); gfx_line(x + 8, y + 1, x + 8, y + 15, 1.0f, c); gfx_line(x + 1, y + 8, x + 15, y + 8, 1.0f, c);
@@ -584,6 +587,52 @@ static int page_about(int x, int y, int w) {
     return y + 76;
 }
 
+static int sound_pick_event;
+static void sound_file_chosen(int ok, int dir, const char *name, void *ctx) {
+    (void)ctx;
+    if (!ok || !name || !*name) return;
+    int n = strlen(name);
+    if (n < 4 || name[n-4] != '.' || (name[n-3] | 32) != 'w' || (name[n-2] | 32) != 'a' || (name[n-1] | 32) != 'v') {
+        msgbox(S.win, "Sons", "Choisissez un fichier WAV (.wav).", MB_OK, NULL, NULL); return;
+    }
+    char path[256];
+    fs_path(dir, path, sizeof path);
+    int p = strlen(path);
+    if (p > 1 && path[p-1] != '/') path[p++] = '/';
+    if (p + n >= (int)sizeof cfg.ui_sound_wav[0]) {
+        msgbox(S.win, "Sons", "Le chemin est trop long (63 caractères maximum).", MB_OK, NULL, NULL); return;
+    }
+    memcpy(path + p, name, n + 1);
+    strcpy(cfg.ui_sound_wav[sound_pick_event], path);
+    cfg_save(); win_invalidate(S.win);
+}
+
+static int page_sounds(int x, int y, int w) {
+    ui_card(x, y, w, 88);
+    card_text(x + 18, y + 12, "Sons d’interface", "Sons système ou fichiers WAV personnalisés.");
+    ui_toggle(x + w - 60, y + 22, cfg.ui_sounds, S.hover == 900);
+    reg(900, x + w - 70, y + 14, 60, 36);
+    y += 102;
+    ui_card(x, y, w, 86);
+    card_text(x + 18, y + 10, "Style", cfg.ui_sound_style ? "Vif" : "Doux");
+    ui_button(x + w - 236, y + 26, 104, 32, "Doux", hv(901)); reg(901, x + w - 236, y + 26, 104, 32);
+    ui_button(x + w - 124, y + 26, 104, 32, "Vif", hv(902)); reg(902, x + w - 124, y + 26, 104, 32);
+    y += 100;
+    ui_card(x, y, w, 70);
+    card_text(x + 18, y + 10, "Aperçu", "Tester le son sélectionné.");
+    ui_button(x + w - 124, y + 18, 104, 32, "Écouter", hv(903)); reg(903, x + w - 124, y + 18, 104, 32);
+    y += 84;
+    static const char *labels[3] = { "Ouverture de fenêtre", "Notification", "Erreur" };
+    for (int i = 0; i < 3; i++) {
+        ui_card(x, y, w, 72);
+        card_text(x + 14, y + 8, labels[i], cfg.ui_sound_wav[i][0] ? cfg.ui_sound_wav[i] : "Son système");
+        ui_button(x + w - 218, y + 18, 98, 32, "Choisir WAV...", hv(910 + i)); reg(910 + i, x + w - 218, y + 18, 98, 32);
+        ui_button(x + w - 108, y + 18, 92, 32, "Supprimer", hv(920 + i)); reg(920 + i, x + w - 108, y + 18, 92, 32);
+        y += 82;
+    }
+    return y;
+}
+
 /* ---------- dessin ---------- */
 static void draw(struct window *w) {
     int x = CX(w), y = CY(w), W = CW(w), H = CH(w);
@@ -620,7 +669,8 @@ static void draw(struct window *w) {
     case 5: end = page_net(cx, cy, cw); break;
     case 6: end = page_clip(cx, cy, cw); break;
     case 7: end = page_taskbar(cx, cy, cw); break;
-    case 8: end = page_about(cx, cy, cw); break;
+    case 8: end = page_sounds(cx, cy, cw); break;
+    case 9: end = page_about(cx, cy, cw); break;
     }
     gfx_clip_rect(old);
     S.content_h = end - cy;
@@ -708,6 +758,14 @@ static void click(int id, int mx) {
     case 151: S.confirm = 0; cfg.w = scr_w; cfg.h = scr_h; cfg_save(); show_toast("R\xc3\xa9solution enregistr\xc3\xa9""e"); return;
     case 152: revert_mode(); return;
     case 300: case 301: if (cfg.dark != id - 300) { cfg.dark = id - 300; restyle(); } return;
+    case 900: cfg.ui_sounds ^= 1; cfg_save(); return;
+    case 901: cfg.ui_sound_style = 0; cfg_save(); audio_ui_event(0); return;
+    case 902: cfg.ui_sound_style = 1; cfg_save(); audio_ui_event(0); return;
+    case 903: audio_ui_event(0); return;
+    case 910: case 911: case 912:
+        sound_pick_event = id - 910; filedlg(S.win, 0, user_dir(UD_MUSIC), NULL, sound_file_chosen, NULL); return;
+    case 920: case 921: case 922:
+        memset(cfg.ui_sound_wav[id - 920], 0, sizeof cfg.ui_sound_wav[0]); cfg_save(); return;
     case 330: cfg.lock ^= 1; cfg_save(); return;
     case 340: case 341: case 342: case 343: cfg.saver = id - 340; cfg_save(); return;
     case 350: cfg.saver_min = saver_step_delay(-1); cfg_save(); return;

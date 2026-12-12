@@ -114,6 +114,7 @@ static struct window *make_modal(struct window *owner, const char *title, int ic
 }
 
 void msgbox(struct window *owner, const char *title, const char *text, int buttons, void (*cb)(int, void *), void *ctx) {
+    audio_ui_event(2);
     struct mbox *m = NULL;
     for (int i = 0; i < 4; i++) if (!mboxes[i].nl) { m = &mboxes[i]; break; }
     if (!m) m = &mboxes[3];

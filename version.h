@@ -3,9 +3,9 @@
 #define VERSION_H
 #define OS_MAJOR "2"
 #define OS_SUB "01"
-#define OS_BUILD "032"
+#define OS_BUILD "033"
 #define OS_DATE "12/12/2026"
 #define OS_NAME "FarfaOS " OS_MAJOR                                  /* « FarfaOS 2 » */
-#define OS_VER "v" OS_SUB "." OS_BUILD                               /* « v01.032 » */
+#define OS_VER "v" OS_SUB "." OS_BUILD                               /* « v01.033 » */
 #define OS_REF "FarfaOS" OS_MAJOR " " OS_VER                         /* « FarfaOS2 v01.028 » */
 #endif

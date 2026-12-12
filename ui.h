@@ -22,6 +22,9 @@ struct config {
     char pw_hint[64];
     /* historique du presse-papiers : désactivé, taille (0 : 25, 1 : 10, 2 : 50), conservé au redémarrage */
     u8 clip_off, clip_max, clip_keep;
+    /* sons d'interface : activés par défaut, profil de tonalité (0 doux, 1 vif) */
+    u8 ui_sounds, ui_sound_style;
+    char ui_sound_wav[3][64];       /* WAV optionnel par type d’événement, chemin absolu */
     /* réglages rapides (à côté de l'horloge) : luminosité baissée de qs_dim %, éclairage nocturne,
      * ne pas déranger, réseau coupé, son coupé, volume (0 : 80 par défaut, sinon volume + 1) */
     u8 qs_dim, qs_night, qs_dnd, qs_nonet, qs_mute, qs_vol;
@@ -40,6 +43,7 @@ void audio_write(const s16 *lr, int frames);
 void audio_poll(void);
 void audio_flush(void);
 u32 audio_queued_ms(void);
+void audio_ui_event(int event);
 const char *audio_log(void);
 u32 clock_ms(void);                     /* millisecondes précises */
 /* applications du module complémentaire (mod_*.c) */

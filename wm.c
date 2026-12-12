@@ -125,6 +125,7 @@ static void focus_next(void) {
 }
 
 struct window *win_create(int app, const char *title, int ic, int w, int h, const struct winops *ops, void *data) {
+    audio_ui_event(0);
     struct window *win = NULL;
     for (int i = 0; i < MAXWIN; i++) if (!wins[i].used) { win = &wins[i]; break; }
     if (!win) { show_toast("Trop de fen\xc3\xaatres ouvertes"); return NULL; }
@@ -205,6 +206,7 @@ void screen_resized(void) {
 }
 
 void show_toast(const char *t) {
+    audio_ui_event(1);
     strlcpy(toast_text, t, sizeof toast_text);
     toast_until = now_ms + 3000;
     inval_all_scr();
@@ -1825,7 +1827,7 @@ static void on_down(int right) {
             if (h >= 0 && h < 50 && h < n) { start_toggle(); app_launch(list[h]); return; }
             if (h >= 50 && h < 50 + nrecent) { int e = recent[h - 50]; start_toggle(); shell_open(e); return; }
             if (h >= 100) { sm_cat = h - 100; sm_inval(); return; }
-            if (sm_hover == 90) { start_toggle(); settings_open(8); return; }
+            if (sm_hover == 90) { start_toggle(); settings_open(9); return; }
             if (sm_hover == 91) { menu_open(sm_x() + sm_w() - 180, sm_y() + sm_h() - 60 - 110, power_items, 4, power_cb, NULL); return; }
             return;
         }

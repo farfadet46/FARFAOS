@@ -281,7 +281,7 @@ static void key(struct window *w, struct key_event *k) {
     case K_F5: action(w, 6); return;
     case K_ESC: if (P.show) { P.show = 0; win_invalidate(w); } else win_close(w); return;
     }
-    if (CTRL_ONLY(k) && k->ch == 'o') { filedlg(w, 0, P.dir >= 0 && P.img ? P.dir : FS_ROOT, "", open_cb, NULL); return; }
+    if (CTRL_ONLY(k) && k->ch == 'o') { filedlg(w, 0, P.dir >= 0 && P.img ? P.dir : user_dir(UD_PICS), "", open_cb, NULL); return; }
     switch (k->ch) {
     case '-': action(w, 2); return;
     case '+': case '=': action(w, 3); return;
@@ -341,7 +341,7 @@ static void pm_cb(int id, void *ctx) {
     struct window *w = P.win;
     if (!w) return;
     if (id < 10) { action(w, id); return; }
-    if (id == PM_OPEN) filedlg(w, 0, P.dir >= 0 && P.img ? P.dir : FS_ROOT, "", open_cb, NULL);
+    if (id == PM_OPEN) filedlg(w, 0, P.dir >= 0 && P.img ? P.dir : user_dir(UD_PICS), "", open_cb, NULL);
     else if (id == PM_CLOSE) win_close(w);
     else if (id == PM_REAL && P.img) { P.fit = 0; P.zoom = 1; win_invalidate(w); }
     else if (id == PM_ABOUT) msgbox(w, "Photos", "Photos de " OS_REF "\nJPEG, PNG, BMP et GIF anim\xc3\xa9s.\nMolette : zoom ; glisser : d\xc3\xa9placer ; double-clic : ajuster / 100 %.", MB_OK, NULL, NULL);

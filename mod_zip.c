@@ -99,6 +99,57 @@ static u32 deflate(const u8 *in, u32 n, u8 *out, u32 cap) {
     return b.n < cap && b.n < n ? b.n : 0;
 }
 
+/* ---------- image PNG (captures d'écran) ---------- */
+static void be32w(u8 *p, u32 v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
+static u32 png_chunk(u8 *o, const char *type, const u8 *d, u32 n) {
+    be32w(o, n); memcpy(o + 4, type, 4);
+    if (n && d != o + 8) memmove(o + 8, d, n);
+    be32w(o + 8 + n, crc32(o + 4, n + 4));
+    return n + 12;
+}
+int png_save(int dir, const char *name, const u32 *px, int w, int h) {   /* image 0xAARRGGBB -> PNG 24 bits */
+    u32 raw = (u32)h * (1 + w * 3);
+    u8 *r = kalloc_try(raw), *f = kalloc_try(raw + raw / 64 + 4096);
+    if (!r || !f) { kfree(r); kfree(f); fs_err = E_NOMEM; return -1; }
+    u32 o = 0;
+    for (int y = 0; y < h; y++) {                   /* filtre « Sub » : les aplats deviennent des zéros */
+        const u32 *p = px + y * w;
+        r[o++] = 1;
+        u32 prev = 0;
+        for (int x = 0; x < w; x++) {
+            u32 c = p[x];
+            r[o++] = ((c >> 16) - (prev >> 16)) & 255; r[o++] = ((c >> 8) - (prev >> 8)) & 255; r[o++] = (c - prev) & 255;
+            prev = c;
+        }
+    }
+    static const u8 sig[8] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
+    memcpy(f, sig, 8);
+    u8 ih[13]; be32w(ih, w); be32w(ih + 4, h); ih[8] = 8; ih[9] = 2; ih[10] = ih[11] = ih[12] = 0;
+    u32 n = 8 + png_chunk(f + 8, "IHDR", ih, 13);
+    u8 *z = f + n + 8;                               /* données IDAT : en-tête zlib, deflate, Adler-32 */
+    u32 cap = raw + raw / 64 + 4096 - n - 40, zl;
+    z[0] = 0x78; z[1] = 0x01;
+    u32 dl = deflate(r, raw, z + 2, cap - 8);
+    if (dl) zl = 2 + dl;
+    else {                                           /* rien à gagner : blocs non compressés */
+        zl = 2;
+        for (u32 i = 0; i < raw; i += 65535) {
+            u32 k = MIN(65535, raw - i);
+            z[zl++] = i + k >= raw; z[zl++] = k; z[zl++] = k >> 8; z[zl++] = ~k; z[zl++] = ~k >> 8;
+            memcpy(z + zl, r + i, k); zl += k;
+        }
+    }
+    u32 a = 1, b = 0;
+    for (u32 i = 0; i < raw; i++) { a += r[i]; if (a >= 65521) a -= 65521; b += a; if (b >= 65521) b -= 65521; }
+    be32w(z + zl, b << 16 | a); zl += 4;
+    n += png_chunk(f + n, "IDAT", z, zl);
+    n += png_chunk(f + n, "IEND", NULL, 0);
+    kfree(r);
+    int e = fs_write(dir, name, f, n);
+    kfree(f);
+    return e;
+}
+
 /* ---------- extraction ---------- */
 static int safe_name(char *path) {                 /* chemin relatif sans « .. » */
     if (path[0] == '/' || path[0] == '\\' || (path[0] && path[1] == ':')) return 0;

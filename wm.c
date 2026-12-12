@@ -267,6 +267,8 @@ static int tb_app(int i) { return (i > 0 && i < tb_n) ? tb_list[i] : -1; }   /* 
 static int tb_pinof(int i) { return (i > 0 && i < tb_n) ? tb_pin[i] : -1; }
 static int tb_x0(void) { return cfg.tb_left ? 8 : MAX(8, (scr_w - tb_count() * (TB_SLOT + 4)) / 2); }
 static void tb_slot(int i, int *x, int *y) { *x = tb_x0() + i * (TB_SLOT + 4); *y = scr_h - TASKBAR_H + 4; }
+#define QS_BW 96                                    /* bouton des réglages rapides : réseau, son, luminosité */
+#define QS_BX (scr_w - 114 - QS_BW)
 static int tb_at(int mx, int my) {
     if (my < scr_h - TASKBAR_H) return -1;
     for (int i = 0; i < tb_count(); i++) {
@@ -274,7 +276,8 @@ static int tb_at(int mx, int my) {
         if (ui_hit(mx, my, x, y, TB_SLOT, 40)) return i;
     }
     if (mx >= scr_w - 110 && mx < scr_w - 8) return 100;       /* horloge */
-    if (mx >= scr_w - 154 && mx < scr_w - 114) return 102;     /* historique du presse-papiers */
+    if (mx >= QS_BX && mx < QS_BX + QS_BW) return 103;         /* réglages rapides */
+    if (!cfg.clip_off && mx >= QS_BX - 44 && mx < QS_BX - 4) return 102;   /* historique du presse-papiers */
     if (mx >= scr_w - 8) return 101;                           /* afficher le bureau */
     return -1;
 }
@@ -645,6 +648,28 @@ static void draw_desktop_icons(void) {
     }
 }
 
+/* pictogrammes des réglages rapides, centrés en (cx, cy) */
+static void g_net(int cx, int cy, color c, int st) {          /* écran relié : 0 connecté, 1 pas de connexion, 2 coupé */
+    gfx_round_border(cx - 9, cy - 8, 18, 12, 2, c);
+    gfx_fill(cx - 1, cy + 4, 2, 3, c); gfx_fill(cx - 5, cy + 7, 10, 2, c);
+    if (st == 1) { gfx_circle(cx + 8, cy + 5, 5, T.accent); ui_glyph_x(cx + 8, cy + 5, 2, HEX(0xFFFFFF)); }
+    if (st == 2) gfx_line(cx - 10, cy - 10, cx + 10, cy + 10, 1.8f, c);
+}
+static void g_spk(int cx, int cy, color c, int vol, int mute) {
+    gfx_fill(cx - 9, cy - 3, 4, 6, c);
+    gfx_line(cx - 5, cy - 3, cx + 1, cy - 8, 1.6f, c); gfx_line(cx - 5, cy + 3, cx + 1, cy + 8, 1.6f, c);
+    gfx_line(cx + 1, cy - 8, cx + 1, cy + 8, 1.6f, c);
+    if (mute || !vol) { ui_glyph_x(cx + 7, cy, 3, c); return; }
+    gfx_line(cx + 4, cy - 3, cx + 6, cy, 1.4f, c); gfx_line(cx + 6, cy, cx + 4, cy + 3, 1.4f, c);
+    if (vol > 50) { gfx_line(cx + 7, cy - 7, cx + 10, cy, 1.4f, c); gfx_line(cx + 10, cy, cx + 7, cy + 7, 1.4f, c); }
+}
+static void g_sun(int cx, int cy, color c, int dim, int night) {
+    static const s8 r[8][2] = { { 10, 0 }, { 7, 7 }, { 0, 10 }, { -7, 7 }, { -10, 0 }, { -7, -7 }, { 0, -10 }, { 7, -7 } };
+    gfx_ring(cx, cy, 4, 2, c);
+    if (dim < 50) gfx_circle(cx, cy, 2, c);
+    for (int i = 0; i < 8; i++) gfx_line(cx + r[i][0] * 0.65f, cy + r[i][1] * 0.65f, cx + r[i][0] * 0.95f, cy + r[i][1] * 0.95f, 1.5f, c);
+    if (night) gfx_circle(cx + 7, cy - 7, 3, HEX(0xF2A33A));
+}
 static int tbd_slot, tbd_on, tbd_out, tbd_x0, tbd_y0;   /* icône épinglée qu'on tire dans la barre */
 static void draw_taskbar(void) {
     int y0 = scr_h - TASKBAR_H;
@@ -694,14 +719,22 @@ static void draw_taskbar(void) {
     sprintf(a, "%02d:%02d", t.hour, t.min);
     sprintf(b, "%02d/%02d/%d", t.day, t.month, t.year);
     if (tb_hover == 100) gfx_round(scr_w - 110, y0 + 4, 100, 40, 4, T.dark ? RGBA(255, 255, 255, 18) : RGBA(255, 255, 255, 140));
-    {                                                /* presse-papiers */
-        extern int cp_open;
-        int cx = scr_w - 154;
-        if (tb_hover == 102 || cp_open) gfx_round(cx, y0 + 4, 40, 40, 4, T.dark ? RGBA(255, 255, 255, 18) : RGBA(255, 255, 255, 140));
+    {
+        extern int cp_open, qs_open;
+        color hv = T.dark ? RGBA(255, 255, 255, 18) : RGBA(255, 255, 255, 140);
+        int qx = QS_BX, cy = y0 + 24;                /* réglages rapides : réseau, son, luminosité */
+        if (tb_hover == 103 || qs_open) gfx_round(qx, y0 + 4, QS_BW, 40, 4, hv);
+        g_net(qx + 20, cy, T.text, net_off ? 2 : net_ready() ? 0 : 1);
+        g_spk(qx + 48, cy, T.text, audio_volume, audio_mute);
+        g_sun(qx + 76, cy, T.text, cfg.qs_dim, cfg.qs_night);
+        if (cfg.clip_off) goto no_clip;
+        int cx = QS_BX - 44;                         /* presse-papiers (si l'historique est activé) */
+        if (tb_hover == 102 || cp_open) gfx_round(cx, y0 + 4, 40, 40, 4, hv);
         gfx_round_border(cx + 12, y0 + 13, 16, 20, 3, T.text);
         gfx_round(cx + 16, y0 + 10, 8, 6, 2, T.text);
         gfx_fill(cx + 16, y0 + 21, 8, 1, T.text2); gfx_fill(cx + 16, y0 + 25, 6, 1, T.text2);
     }
+no_clip:
     int w1 = text_w(&font_ui, a), w2 = text_w(&font_ui, b);
     gfx_text(&font_ui, scr_w - 20 - w1, y0 + 7, T.text, a);
     gfx_text(&font_ui, scr_w - 20 - w2, y0 + 25, T.text, b);
@@ -980,7 +1013,7 @@ static int cp_hover = -1, cp_scroll;
 static int cp_h(void) { return MIN(540, scr_h - TASKBAR_H - 24); }
 static int cp_x(void) { return scr_w - CP_W - 12; }
 static int cp_y(void) { return scr_h - TASKBAR_H - 12 - cp_h(); }
-static void cp_inval(void) { inval_scr(cp_x() - 30, cp_y() - 30, CP_W + 60, cp_h() + 60); inval_scr(scr_w - 160, scr_h - TASKBAR_H, 160, TASKBAR_H); }
+static void cp_inval(void) { inval_scr(cp_x() - 30, cp_y() - 30, CP_W + 60, cp_h() + 60); inval_scr(scr_w - 320, scr_h - TASKBAR_H, 320, TASKBAR_H); }
 static int cp_rows(void) { return (cp_h() - 56 - 48) / CP_ROW; }
 /* -1 dehors, 1000 dans le panneau, i ligne, 2000 + i effacer la ligne, 3000 tout effacer, 3001 réglages, 3002 activer */
 static int cp_hit(int mx, int my) {
@@ -994,7 +1027,9 @@ static int cp_hit(int mx, int my) {
     if (mx >= x + CP_W - 44) return 2000 + i;
     return i;
 }
-void clip_panel_toggle(void) { cp_open = !cp_open; cp_hover = -1; cp_scroll = 0; cp_inval(); }
+extern int qs_open;
+static void qs_inval(void);
+void clip_panel_toggle(void) { if (qs_open) { qs_open = 0; qs_inval(); } cp_open = !cp_open; cp_hover = -1; cp_scroll = 0; cp_inval(); }
 static void acrylic(int x, int y, int w, int h, int r, color tint);
 static void draw_clip_panel(void) {
     if (!cp_open) return;
@@ -1046,6 +1081,118 @@ static void draw_clip_panel(void) {
     gfx_text(&font_ui, x + 20, y + h - 31, cp_hover == 3001 ? T.accent_hover : T.accent, "Param\xc3\xa8tres du presse-papiers");
     gfx_text(&font_sm, x + CP_W - 20 - text_w(&font_sm, "Win+V"), y + h - 29, T.text3, "Win+V");
 }
+/* ---------- réglages rapides : panneau au-dessus du bouton réseau / son / luminosité ---------- */
+int qs_open;
+static int qs_hover = -1, qs_drag = -1, qs_dirty;
+#define QS_W 372
+#define QS_H 366
+static int qs_x(void) { return scr_w - QS_W - 12; }
+static int qs_y(void) { return scr_h - TASKBAR_H - 12 - QS_H; }
+static void qs_inval(void) { inval_scr(qs_x() - 30, qs_y() - 30, QS_W + 60, QS_H + 60); inval_scr(scr_w - 320, scr_h - TASKBAR_H, 320, TASKBAR_H); }
+static const char *const qs_names[6] = { "R\xc3\xa9seau", "Son", "Mode sombre", "\xc3\x89""clairage nocturne", "Ne pas d\xc3\xa9ranger", "Capture d'\xc3\xa9""cran" };
+static int qs_on(int i) {
+    switch (i) { case 0: return !net_off; case 1: return !audio_mute; case 2: return cfg.dark; case 3: return cfg.qs_night; case 4: return cfg.qs_dnd; }
+    return 0;
+}
+#define QS_SL_X (qs_x() + 58)
+#define QS_SL_W (QS_W - 58 - 64)
+/* -1 dehors, 99 dans le panneau, 0..5 tuiles, 10 volume, 11 luminosité, 12 icône du son, 20 état du réseau, 21 Paramètres */
+static int qs_hit(int mx, int my) {
+    int x = qs_x(), y = qs_y();
+    if (!ui_hit(mx, my, x, y, QS_W, QS_H)) return -1;
+    for (int i = 0; i < 6; i++) if (ui_hit(mx, my, x + 16 + (i % 3) * 116, y + 16 + (i / 3) * 96, 108, 52)) return i;
+    if (my >= y + 210 && my < y + 246) return mx < QS_SL_X - 6 ? 12 : mx < QS_SL_X + QS_SL_W + 12 ? 10 : 99;
+    if (my >= y + 258 && my < y + 294 && mx >= QS_SL_X - 6 && mx < QS_SL_X + QS_SL_W + 12) return 11;
+    if (my >= y + QS_H - 56) return mx >= x + QS_W - 56 ? 21 : 20;
+    return 99;
+}
+static void qs_slider(int sy, int v, int hov) {
+    int x = QS_SL_X, w = QS_SL_W, kx = x + v * w / 100;
+    gfx_round(x, sy - 2, w, 4, 2, T.dark ? RGBA(255, 255, 255, 60) : RGBA(0, 0, 0, 60));
+    gfx_round(x, sy - 2, kx - x, 4, 2, T.accent);
+    gfx_circle(kx, sy, 10, T.dark ? HEX(0x454545) : HEX(0xFFFFFF));
+    gfx_ring(kx, sy, 10, 1, T.dark ? RGBA(255, 255, 255, 40) : RGBA(0, 0, 0, 40));
+    gfx_circle(kx, sy, hov ? 6 : 5, T.accent);
+    char b[8]; sprintf(b, "%d", v);
+    gfx_text(&font_ui, x + w + 22, sy - 9, T.text, b);
+}
+static void draw_qs_panel(void) {
+    if (!qs_open) return;
+    int x = qs_x(), y = qs_y();
+    acrylic(x, y, QS_W, QS_H, 8, T.dark ? RGBA(36, 36, 36, 235) : RGBA(250, 250, 250, 235));
+    for (int i = 0; i < 6; i++) {
+        int tx = x + 16 + (i % 3) * 116, ty = y + 16 + (i / 3) * 96, on = qs_on(i), hov = qs_hover == i;
+        color bg = on ? (hov ? T.accent_hover : T.accent) : (T.dark ? RGBA(255, 255, 255, hov ? 30 : 16) : RGBA(255, 255, 255, hov ? 255 : 200));
+        gfx_round(tx, ty, 108, 52, 6, bg);
+        if (!on) gfx_round_border(tx, ty, 108, 52, 6, T.dark ? RGBA(255, 255, 255, 24) : RGBA(0, 0, 0, 24));
+        color c = on ? HEX(0xFFFFFF) : T.text;
+        int cx = tx + 54, cy = ty + 26;
+        switch (i) {
+        case 0: g_net(cx, cy, c, net_off ? 2 : 0); break;
+        case 1: g_spk(cx, cy, c, audio_volume, audio_mute); break;
+        case 2: gfx_ring(cx, cy, 9, 2, c); gfx_clip(cx, cy - 9, 10, 19); gfx_circle(cx, cy, 9, c); gfx_noclip(); break;
+        case 3: gfx_circle(cx, cy, 9, c); gfx_circle(cx + 5, cy - 4, 8, bg); break;
+        case 4: gfx_circle(cx, cy - 3, 6, c); gfx_fill(cx - 6, cy - 3, 12, 6, c); gfx_line(cx - 6, cy + 2, cx - 9, cy + 5, 1.5f, c);
+                gfx_line(cx + 6, cy + 2, cx + 9, cy + 5, 1.5f, c); gfx_fill(cx - 9, cy + 4, 18, 2, c);
+                gfx_circle(cx, cy + 8, 2, c); gfx_circle(cx, cy - 10, 1, c); break;
+        case 5: for (int k = 0; k < 4; k++) {
+                    int sx = k & 1 ? 1 : -1, sy = k & 2 ? 1 : -1;
+                    gfx_fill(cx + sx * 11 - (sx > 0 ? 6 : 0), cy + sy * 8 - (sy > 0 ? 1 : 0), 7, 2, c);
+                    gfx_fill(cx + sx * 11 - (sx > 0 ? 1 : 0), cy + sy * 8 - (sy > 0 ? 5 : 0), 2, 7, c);
+                }
+                gfx_circle(cx, cy, 3, c); break;
+        }
+        const char *l = qs_names[i]; int lw = text_w(&font_sm, l);
+        gfx_text(&font_sm, tx + 54 - lw / 2, ty + 60, T.text, l);
+    }
+    if (qs_hover == 12) gfx_round(x + 12, y + 210, 40, 36, 4, T.hover);
+    g_spk(x + 32, y + 228, T.text, audio_volume, audio_mute);
+    qs_slider(y + 228, audio_volume, qs_hover == 10 || qs_drag == 10);
+    g_sun(x + 32, y + 276, T.text, cfg.qs_dim, 0);
+    qs_slider(y + 276, 100 - cfg.qs_dim, qs_hover == 11 || qs_drag == 11);
+    gfx_fill(x, y + QS_H - 56, QS_W, 56, T.dark ? RGBA(0, 0, 0, 40) : RGBA(0, 0, 0, 10));
+    gfx_fill(x, y + QS_H - 56, QS_W, 1, T.sep);
+    char a[64], b[40];
+    if (net_off) { strcpy(a, "R\xc3\xa9seau d\xc3\xa9sactiv\xc3\xa9"); strcpy(b, "Activez la tuile R\xc3\xa9seau pour vous connecter"); }
+    else if (net_ready()) { sprintf(a, "Connect\xc3\xa9 \xc3\xa0 Internet (%s)", netcfg.nif->kind); ip_str(netcfg.ip, b); }
+    else if (net_present()) { strcpy(a, netcfg.state == 1 ? "Connexion en cours..." : "Pas de connexion"); strcpy(b, netcfg.state == 1 ? "Recherche d'une adresse" : "C\xc3\xa2""ble r\xc3\xa9seau d\xc3\xa9""branch\xc3\xa9 ?"); }
+    else { strcpy(a, "Aucune carte r\xc3\xa9seau"); b[0] = 0; }
+    gfx_text(&font_ui, x + 18, y + QS_H - 47, qs_hover == 20 ? T.accent : T.text, a);
+    gfx_text(&font_sm, x + 18, y + QS_H - 25, T.text3, b);
+    if (qs_hover == 21) gfx_round(x + QS_W - 50, y + QS_H - 46, 36, 36, 4, T.hover);
+    {                                            /* engrenage : Paramètres */
+        int gx = x + QS_W - 32, gy = y + QS_H - 28;
+        for (int k = 0; k < 4; k++) { float a2 = k * 0.785f; float dx = 0, dy = 0;
+            switch (k) { case 0: dx = 8; break; case 1: dx = 5.7f; dy = 5.7f; break; case 2: dy = 8; break; case 3: dx = -5.7f; dy = 5.7f; break; }
+            (void)a2; gfx_line(gx - dx, gy - dy, gx + dx, gy + dy, 3, T.text); }
+        gfx_circle(gx, gy, 6, T.text);
+        gfx_circle(gx, gy, 3, T.dark ? HEX(0x2A2A2A) : HEX(0xF3F3F3));
+    }
+}
+static void qs_apply_vol(void) { cfg.qs_vol = audio_volume + 1; }
+static void qs_set(int h, int mx) {                  /* curseurs */
+    int v = CLAMP((mx - QS_SL_X) * 100 / QS_SL_W, 0, 100);
+    if (h == 10) { audio_volume = v; if (v) audio_mute = cfg.qs_mute = 0; qs_apply_vol(); }
+    else { v = MAX(v, 20); if (100 - v != cfg.qs_dim) { cfg.qs_dim = 100 - v; video_filter(cfg.qs_dim, cfg.qs_night); inval_all_scr(); } }
+    qs_inval();
+}
+static void screenshot(void);
+static void qs_click(int h) {
+    switch (h) {
+    case 0: net_off = cfg.qs_nonet = !net_off; break;
+    case 1: case 12: audio_mute = cfg.qs_mute = !audio_mute; break;
+    case 2: cfg.dark = !cfg.dark; cfg_save(); theme_apply(); wallpaper_build(); inval_all_scr(); invalidate_all(); return;
+    case 3: cfg.qs_night = !cfg.qs_night; video_filter(cfg.qs_dim, cfg.qs_night); inval_all_scr(); break;
+    case 4: cfg.qs_dnd = !cfg.qs_dnd; break;
+    case 5: qs_open = 0; qs_inval(); wm_flush(); screenshot(); return;
+    case 10: case 11: qs_drag = h; qs_set(h, mouse_x); return;
+    case 20: qs_open = 0; qs_inval(); settings_open(5); return;
+    case 21: qs_open = 0; qs_inval(); settings_open(0); return;
+    default: return;
+    }
+    cfg_save(); qs_inval();
+}
+void notify(const char *t) { if (!cfg.qs_dnd) show_toast(t); }
 static void on_key(struct key_event *k);
 static void cp_click(int h) {
     if (h == 3000) { cliphist_clear(); cp_scroll = 0; cp_inval(); return; }
@@ -1120,7 +1267,7 @@ static void dnd_update(void) {
     char nm[44]; strlcpy(nm, d == desk_dir ? "Bureau" : FE(d)->name, 40);
     sprintf(dnd_label, "%s vers %s", dnd_copy ? "Copier" : "D\xc3\xa9placer", nm);
 }
-static int tb_full(void) { return pin_count() >= MIN(PIN_MAX, (scr_w - 330) / (TB_SLOT + 4) - 1); }
+static int tb_full(void) { return pin_count() >= MIN(PIN_MAX, (scr_w - 420) / (TB_SLOT + 4) - 1); }
 void taskbar_changed(void) { invalidate_all(); }   /* barre, menu Démarrer et page des Paramètres */
 static void tb_full_msg(void) {
     msgbox(NULL, "Barre des t\xc3\xa2""ches", "La barre des t\xc3\xa2""ches est pleine : d\xc3\xa9tachez d'abord un autre \xc3\xa9l\xc3\xa9ment.", MB_OK, NULL, NULL);
@@ -1223,6 +1370,7 @@ static void compose(struct rect r) {
         draw_tooltip();
         draw_start();
         draw_clip_panel();
+        draw_qs_panel();
         draw_menu();
         draw_toast();
         draw_dnd();
@@ -1541,6 +1689,8 @@ static void show_desktop(void) {
 }
 
 static void on_move(void) {
+    if (qs_drag >= 0 && (mouse_btn & 1)) { qs_set(qs_drag, mouse_x); return; }
+    if (qs_open) { int h = qs_hit(mouse_x, mouse_y); if (h != qs_hover) { qs_hover = h; qs_inval(); } }
     if (tbd_slot > 0 && (mouse_btn & 1)) {            /* icône épinglée tirée : ranger ou détacher */
         if (!tbd_on && tb_pinof(tbd_slot) >= 0 && ABS(mouse_x - tbd_x0) + ABS(mouse_y - tbd_y0) > 8) { tbd_on = 1; tip_shown = 0; }
         if (tbd_on) {
@@ -1649,6 +1799,12 @@ static void on_down(int right) {
         cp_open = 0; cp_inval();
         if (tb_at(mouse_x, mouse_y) == 102) return;
     }
+    if (qs_open) {
+        int h = qs_hit(mouse_x, mouse_y);
+        if (h >= 0) { if (!right) qs_click(h); return; }
+        qs_open = 0; qs_inval();
+        if (tb_at(mouse_x, mouse_y) == 103) return;
+    }
 
     if (menu_on) {
         int h = menu_item_at(mouse_x, mouse_y);
@@ -1683,6 +1839,7 @@ static void on_down(int right) {
         if (th == 0) start_toggle();
         else if (th == 100) calendar_open();
         else if (th == 102) clip_panel_toggle();
+        else if (th == 103) { if (cp_open) clip_panel_toggle(); qs_open = 1; qs_hover = -1; qs_inval(); }
         else if (th == 101) { for (int i = 0; i < nz; i++) if (!zord[i]->min && !zord[i]->modal) win_minimize(zord[i]); }
         else { tbd_slot = th; tbd_on = tbd_out = 0; tbd_x0 = mouse_x; tbd_y0 = mouse_y; }   /* traité au relâchement */
         return;
@@ -1740,6 +1897,7 @@ static void on_down(int right) {
 }
 
 static void on_up(void) {
+    if (qs_drag >= 0) { qs_drag = -1; cfg_save(); qs_inval(); return; }
     if (tbd_slot > 0) {
         int s0 = tbd_slot, on = tbd_on, out = tbd_out;
         tbd_inval();
@@ -1769,8 +1927,23 @@ static void on_up(void) {
 }
 
 /* ---------- clavier ---------- */
+/* Impr. écran : capture PNG dans Images > Captures d'écran */
+static void screenshot(void) {
+    if (!need_ext()) { show_toast("Capture impossible : module compl\xc3\xa9mentaire absent"); return; }
+    int pics = user_dir(UD_PICS), d = fs_find(pics, "Captures d'\xe9""cran");
+    if (d < 0) d = fs_mkdir(pics, "Captures d'\xe9""cran");
+    if (d < 0) d = pics;
+    struct datetime t; rtc_read(&t);
+    char nm[64];
+    sprintf(nm, "Capture %04d-%02d-%02d %02dh%02dm%02ds.png", t.year, t.month, t.day, t.hour, t.min, t.sec);
+    int e = png_save(d, nm, bb, scr_w, scr_h);       /* l'image affichée, sans le pointeur */
+    if (e < 0) { msgbox(NULL, "Capture d'\xc3\xa9""cran", fs_errmsg(fs_err), MB_OK, NULL, NULL); return; }
+    files_refresh_all();
+    show_toast("Capture enregistr\xc3\xa9""e dans Images \xe2\x80\xba Captures d'\xc3\xa9""cran");
+}
 static void on_key(struct key_event *k) {
-    if (lock_on) { lock_key(k); return; }
+    if (lock_on) { lock_key(k); return; }                 /* session verrouillée : pas de capture */
+    if (k->code == K_PRINT) { screenshot(); return; }
     if (k->code == K_ESC && (k->mods & MOD_CTRL) && (k->mods & MOD_SHIFT)) { taskmgr_open(); return; }
     if (k->code == K_WIN || (k->code == K_ESC && (k->mods & MOD_CTRL))) { start_toggle(); return; }
     if (menu_on) {                              /* menu ouvert : flèches, Entrée, Échap */
@@ -1800,6 +1973,7 @@ static void on_key(struct key_event *k) {
     }
     if (dnd_on && k->code == K_ESC) { dnd_inval(); dnd_on = 0; dnd_pend = -1; return; }   /* glisser annulé */
     if (cp_open && k->code == K_ESC) { clip_panel_toggle(); return; }
+    if (qs_open && k->code == K_ESC) { qs_open = 0; qs_inval(); return; }
     if ((k->mods & MOD_WIN) && (k->ch | 0x20) == 'v') { if (start_open) start_toggle(); clip_panel_toggle(); return; }
     if (start_open && !(k->mods & MOD_WIN)) {
         if (k->code == K_ESC) { start_toggle(); return; }
@@ -1860,7 +2034,7 @@ static void usb_toast(void) {                     /* signale les clés trouvées
     static char m[96];
     if (n == 1) sprintf(m, "Cl\xc3\xa9 USB \xc2\xab %s \xc2\xbb disponible dans Ce PC", FE(r[0])->name);
     else sprintf(m, "%d cl\xc3\xa9s USB disponibles dans Ce PC", n);
-    show_toast(m);
+    notify(m);
 }
 /* affiche tout de suite ce qui a changé (pendant une opération longue : réseau, installation) */
 void wm_flush(void) {
@@ -1881,6 +2055,10 @@ void desktop_run(void) {
     lock_on = 0;
     pins_load();
     cliphist_load();
+    audio_volume = cfg.qs_vol ? MIN(100, cfg.qs_vol - 1) : 80;     /* réglages rapides enregistrés */
+    audio_mute = cfg.qs_mute; net_off = cfg.qs_nonet;
+    if (cfg.qs_dim > 80) cfg.qs_dim = 0;
+    if (cfg.qs_dim || cfg.qs_night) video_filter(cfg.qs_dim, cfg.qs_night);
     if (cfg.lock || cfg.pw_set) lock_session();
     desk_refresh();
     invalidate_all();
@@ -1937,7 +2115,11 @@ void desktop_run(void) {
             else if (!lb && (mouse_btn & 1)) { mouse_btn &= ~1; on_up(); }
             if (rb && !(mouse_btn & 2)) { mouse_btn |= 2; on_down(1); }
             else if (!rb && (mouse_btn & 2)) { mouse_btn &= ~2; if (!(mouse_btn & 1)) on_up(); }
-            if (m.wheel && !lock_on && cp_open && cp_hit(mouse_x, mouse_y) >= 0) {
+            if (m.wheel && !lock_on && (tb_at(mouse_x, mouse_y) == 103 || (qs_open && qs_hit(mouse_x, mouse_y) == 10))) {
+                audio_volume = CLAMP(audio_volume + m.wheel * 2, 0, 100); if (audio_volume) audio_mute = cfg.qs_mute = 0;
+                qs_apply_vol(); qs_inval();
+                qs_dirty = 1;
+            } else if (m.wheel && !lock_on && cp_open && cp_hit(mouse_x, mouse_y) >= 0) {
                 cp_scroll = CLAMP(cp_scroll + m.wheel, 0, MAX(0, cliphist_count() - cp_rows())); cp_inval();
             } else if (m.wheel && !lock_on) {
                 struct window *w = win_at(mouse_x, mouse_y, 0);
@@ -1955,6 +2137,8 @@ void desktop_run(void) {
             last_sec = now_ms;
             tm_sample();
             struct datetime t; rtc_read(&t);
+            if (qs_dirty) { qs_dirty = 0; cfg_save(); }
+            { static int last_net = -1; int ns = net_off * 4 + netcfg.state; if (ns != last_net) { last_net = ns; inval_scr(scr_w - 320, scr_h - TASKBAR_H, 320, TASKBAR_H); if (qs_open) qs_inval(); } }
             if (t.min != last_min) { last_min = t.min; inval_scr(scr_w - 120, scr_h - TASKBAR_H, 120, TASKBAR_H); if (lock_on) inval_all_scr(); }
             for (int i = 0; i < nz; i++) if (zord[i]->ops && zord[i]->ops->tick && !zord[i]->min) { struct window *w = zord[i]; int y0, h0; adj(w, &y0, &h0); w->ops->tick(w); unadj(w, y0, h0); }
             if (lock_on && lock_wait_until) { inval_all_scr(); if (!lock_wait_left()) lock_wait_until = 0; }

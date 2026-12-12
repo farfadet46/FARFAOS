@@ -340,7 +340,7 @@ void usb_disk_added(int disk, const char *name) {
         for (int vi = 0; vi < FAT_MAXVOL; vi++) if (fatvols[vi].used && fatvols[vi].disk == disk) r = root_of[vi];
         sprintf(m, "Cl\xc3\xa9 USB \xc2\xab %s \xc2\xbb connect\xc3\xa9""e", r > 0 && V(r) ? V(r)->lname : name);
     } else sprintf(m, "Cl\xc3\xa9 USB connect\xc3\xa9""e, mais son format n'est pas reconnu (FAT32 attendu)");
-    show_toast(m);
+    notify(m);
     files_refresh_all();
 }
 
@@ -348,8 +348,8 @@ void usb_disk_removed(int disk) {
     static char names[80], m[160];
     drop_disk_volumes(disk, names, sizeof names);
     if (usb_booting) return;
-    if (disk == 0) show_toast("Cl\xc3\xa9 syst\xc3\xa8me retir\xc3\xa9""e : rebranchez-la pour continuer \xc3\xa0 enregistrer");
-    else if (names[0] && !bdisks[disk].ejected) { sprintf(m, "\xc2\xab %s \xc2\xbb retir\xc3\xa9""e sans avoir \xc3\xa9t\xc3\xa9 \xc3\xa9ject\xc3\xa9""e", names); show_toast(m); }
-    else if (names[0] || bdisks[disk].ejected) show_toast("Cl\xc3\xa9 USB retir\xc3\xa9""e");
+    if (disk == 0) notify("Cl\xc3\xa9 syst\xc3\xa8me retir\xc3\xa9""e : rebranchez-la pour continuer \xc3\xa0 enregistrer");
+    else if (names[0] && !bdisks[disk].ejected) { sprintf(m, "\xc2\xab %s \xc2\xbb retir\xc3\xa9""e sans avoir \xc3\xa9t\xc3\xa9 \xc3\xa9ject\xc3\xa9""e", names); notify(m); }
+    else if (names[0] || bdisks[disk].ejected) notify("Cl\xc3\xa9 USB retir\xc3\xa9""e");
     files_refresh_all();
 }

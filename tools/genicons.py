@@ -421,6 +421,41 @@ def ic_mail(im):
     d.line([(216, 188), (152, 124)], fill=(255, 255, 255, 150), width=10)
 
 
+GLYPH = (176, 104, 0, 255)
+
+
+def ufolder(im, kind):
+    """dossier personnel : dossier jaune + pictogramme sur sa face avant"""
+    folder(im)
+    d = ImageDraw.Draw(im)
+    c = GLYPH
+    cx, cy = 128, 152
+    if kind == 'desk':                       # écran
+        d.rounded_rectangle((cx - 44, cy - 36, cx + 44, cy + 22), 8, outline=c, width=12)
+        d.rectangle((cx - 8, cy + 22, cx + 8, cy + 36), fill=c)
+        d.rounded_rectangle((cx - 30, cy + 32, cx + 30, cy + 44), 6, fill=c)
+    elif kind == 'docs':                     # page
+        d.rounded_rectangle((cx - 32, cy - 44, cx + 32, cy + 44), 8, outline=c, width=11)
+        for y in (-16, 4, 22):
+            d.rounded_rectangle((cx - 16, cy + y - 4, cx + 16, cy + y + 4), 4, fill=c)
+    elif kind == 'pics':                     # paysage
+        d.rounded_rectangle((cx - 48, cy - 38, cx + 48, cy + 38), 9, outline=c, width=11)
+        d.polygon([(cx - 36, cy + 28), (cx - 8, cy - 6), (cx + 14, cy + 28)], fill=c)
+        d.polygon([(cx, cy + 28), (cx + 20, cy + 4), (cx + 38, cy + 28)], fill=c)
+        d.ellipse((cx + 14, cy - 26, cx + 32, cy - 8), fill=c)
+    elif kind == 'music':                    # note
+        d.ellipse((cx - 40, cy + 8, cx - 8, cy + 36), fill=c)
+        d.rectangle((cx - 18, cy - 44, cx - 6, cy + 24), fill=c)
+        d.polygon([(cx - 18, cy - 46), (cx + 34, cy - 28), (cx + 34, cy - 10), (cx - 6, cy - 22)], fill=c)
+    elif kind == 'videos':                   # film + lecture
+        d.rounded_rectangle((cx - 48, cy - 34, cx + 48, cy + 34), 9, outline=c, width=11)
+        d.polygon([(cx - 14, cy - 18), (cx - 14, cy + 18), (cx + 18, cy)], fill=c)
+    elif kind == 'dl':                       # flèche vers le bas
+        d.rectangle((cx - 8, cy - 46, cx + 8, cy + 6), fill=c)
+        d.polygon([(cx - 30, cy - 6), (cx + 30, cy - 6), (cx, cy + 24)], fill=c)
+        d.rounded_rectangle((cx - 42, cy + 32, cx + 42, cy + 44), 6, fill=c)
+
+
 ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal), ('calc', ic_calc),
          ('settings', ic_settings), ('clock', ic_clock), ('info', ic_info), ('folder', ic_folder),
          ('doc', ic_doc), ('start', ic_start), ('power', ic_power), ('restart', ic_restart),
@@ -428,7 +463,8 @@ ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal)
          ('calendar', ic_calendar), ('trash', ic_trash), ('trash_full', ic_trash_full), ('image', ic_image),
          ('usb', ic_usb), ('drive', ic_drive), ('install', ic_install), ('web', ic_web),
          ('photos', ic_photos), ('media', ic_media), ('mines', ic_mines), ('g2048', ic_2048),
-         ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)]
+         ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)] + \
+        [('f_' + k, (lambda k: lambda im: ufolder(im, k))(k)) for k in ('desk', 'docs', 'pics', 'music', 'videos', 'dl')]
 
 
 def to_bytes(im):

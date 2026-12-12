@@ -102,7 +102,7 @@ void panic(const char *msg);
 /* ---------- clavier (kbd.c) ---------- */
 enum {
     K_NONE = 0, K_UP = 0x100, K_DOWN, K_LEFT, K_RIGHT, K_HOME, K_END, K_PGUP, K_PGDN,
-    K_INS, K_DEL, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_F8, K_F9, K_F10, K_F11, K_F12, K_WIN,
+    K_INS, K_DEL, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_F8, K_F9, K_F10, K_F11, K_F12, K_WIN, K_PRINT,
     K_ENTER = 13, K_BACK = 8, K_TAB = 9, K_ESC = 27
 };
 #define MOD_SHIFT 1

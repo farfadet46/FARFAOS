@@ -726,7 +726,7 @@ static void click(int id, int mx) {
     case 601: files_open(FS_TRASHV); return;
     case 611: case 612: case 613: case 614: case 615: case 616: case 617: format_dialog(S.win, id - 610); return;
     case 700: net_autotime = !net_autotime; return;
-    case 800: cfg.clip_off = !cfg.clip_off; if (cfg.clip_off) cliphist_clear(); cfg_save(); return;
+    case 800: cfg.clip_off = !cfg.clip_off; if (cfg.clip_off) cliphist_clear(); cfg_save(); taskbar_changed(); return;
     case 801: cfg.clip_keep = !cfg.clip_keep; cfg_save(); if (cfg.clip_keep) cliphist_save(); else { int e = fs_find(FS_ROOT, "presse-papiers.dat"); if (e >= 0) fs_delete(e); } return;
     case 802: cliphist_clear(); return;
     case 820: case 821: cfg.tb_left = id - 820; cfg_save(); invalidate_all(); return;

@@ -22,10 +22,16 @@ struct config {
     char pw_hint[64];
     /* historique du presse-papiers : désactivé, taille (0 : 25, 1 : 10, 2 : 50), conservé au redémarrage */
     u8 clip_off, clip_max, clip_keep;
+    /* réglages rapides (à côté de l'horloge) : luminosité baissée de qs_dim %, éclairage nocturne,
+     * ne pas déranger, réseau coupé, son coupé, volume (0 : 80 par défaut, sinon volume + 1) */
+    u8 qs_dim, qs_night, qs_dnd, qs_nonet, qs_mute, qs_vol;
 };
 extern struct config cfg;
 /* son (hda.c) */
-extern int audio_volume;
+extern int audio_volume, audio_mute;
+extern int net_off;                     /* réseau désactivé (réglages rapides) */
+void video_filter(int dim, int night);  /* luminosité baissée de dim %, éclairage nocturne */
+void notify(const char *t);             /* notification du système (masquée en mode Ne pas déranger) */
 extern char audio_name[64];
 void audio_init(void);
 int audio_present(void);
@@ -267,6 +273,7 @@ void pin_move(int from, int to);
 void entry_path(int e, char *out, int max);
 void taskbar_pin_toggle(int e);         /* épingler ou détacher un fichier ou un dossier */
 void taskbar_changed(void);
+int png_save(int dir, const char *name, const u32 *px, int w, int h);   /* module */
 int zip_extract(int zip, int parent, char *err);   /* mod_zip.c : nouveau dossier, ou -1 */
 int zip_create(int e, int dir, char *err);         /* « nom.zip » dans dir, ou -1 */
 void zip_prompt(int e);                             /* « Extraire tout ? » puis ouvre le dossier */
@@ -307,6 +314,12 @@ extern struct fs_entry *fs_dir;
 extern int fs_ok, fs_err;
 enum { E_OK, E_FULL, E_BIG, E_DISK, E_NF, E_EXIST, E_NOTEMPTY, E_NAME, E_SPACE, E_ISDIR, E_NOTDIR, E_LOOP, E_RO, E_NOMEM };
 int fs_mount(void);
+/* dossiers personnels, à la racine : créés au démarrage s'ils manquent */
+enum { UD_DESK, UD_DOCS, UD_PICS, UD_MUSIC, UD_VIDEOS, UD_DL, NUD };
+const char *user_dir_name(int k);       /* nom dans le système de fichiers */
+int user_dir(int k);                    /* son numéro (recréé si besoin) */
+int user_dir_kind(int e);               /* UD_... si e est un dossier personnel, sinon -1 */
+void user_dirs_init(void);
 int fs_find(int parent, const char *name);
 int fs_list(int dir, u16 *out, int max);        /* triés : dossiers puis noms */
 int fs_read(int idx, u8 *buf, u32 max);         /* renvoie la taille ou -1 */

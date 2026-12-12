@@ -88,7 +88,7 @@ struct netif *net_register(const char *name, const char *kind) {
 }
 void net_unregister(struct netif *n) {
     if (!n) return;
-    if (netcfg.nif == n) { netcfg.nif = NULL; netcfg.state = 0; netcfg.ip = 0; show_toast("R\xc3\xa9seau d\xc3\xa9""connect\xc3\xa9"); }
+    if (netcfg.nif == n) { netcfg.nif = NULL; netcfg.state = 0; netcfg.ip = 0; notify("R\xc3\xa9seau d\xc3\xa9""connect\xc3\xa9"); }
     n->used = 0;
 }
 int net_ready(void) { return netcfg.state == 2 && netcfg.nif; }
@@ -360,7 +360,7 @@ static void dhcp_input(const u8 *p, int len) {
         if (!was) {
             static char m[80];
             sprintf(m, "Connect\xc3\xa9 \xc3\xa0 Internet (%s)", netcfg.nif->kind);
-            show_toast(m);
+            notify(m);
         }
     } else if (type == 6) { netcfg.state = 1; dhcp_next = 0; }      /* NAK : on recommence */
 }
@@ -383,18 +383,24 @@ static int ntp_state, ntp_sock = -1, ntp_tries;
 int net_autotime = 1;
 static void ntp_auto(void);
 static u32 last_link_check;
+int net_off;
 void net_poll(void) {
     if (in_poll) return;
     in_poll = 1;
     for (int i = 0; i < MAXIF; i++) if (ifs[i].used && !ifs[i].gone) ifs[i].poll(&ifs[i]);
     u32 now = ms_now();
+    if (net_off) {                                   /* réseau désactivé : les paquets reçus sont ignorés */
+        if (netcfg.nif) { netcfg.nif = NULL; netcfg.state = 0; netcfg.ip = 0; }
+        in_poll = 0;
+        return;
+    }
     if (now - last_link_check >= 500) {
         last_link_check = now;
         /* interface active : la première qui a un lien */
         struct netif *best = NULL;
         for (int i = 0; i < MAXIF && !best; i++) if (ifs[i].used && !ifs[i].gone && ifs[i].link(&ifs[i])) best = &ifs[i];
         if (best != netcfg.nif || (best && netcfg.state == 0)) {
-            if (netcfg.nif && netcfg.state == 2 && !best) show_toast("C\xc3\xa2""ble r\xc3\xa9seau d\xc3\xa9""branch\xc3\xa9");
+            if (netcfg.nif && netcfg.state == 2 && !best) notify("C\xc3\xa2""ble r\xc3\xa9seau d\xc3\xa9""branch\xc3\xa9");
             netcfg.nif = best; netcfg.ip = 0; netcfg.state = best ? 1 : 0;
             dhcp_tries = 0; dhcp_next = 0;
             memset(arpc, 0, sizeof arpc);

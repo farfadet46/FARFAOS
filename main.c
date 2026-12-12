@@ -34,7 +34,7 @@ int name_has_ext(const char *n, const char *ext) {
 }
 int file_icon(int e) {
     if (FE(e)->flags & FS_F_VOLUME) return bdisks[fatvols_disk(e)].writable_hint && !bdisks[fatvols_disk(e)].installed ? IC_USB : IC_DRIVE;
-    if (FE(e)->flags & FS_F_DIR) return IC_FOLDER;
+    if (FE(e)->flags & FS_F_DIR) { int k = user_dir_kind(e); return k >= 0 ? IC_F_DESK + k : IC_FOLDER; }
     if (is_image_name(FE(e)->name)) return IC_IMAGE;
     if (name_has_ext(FE(e)->name, "mpg") || name_has_ext(FE(e)->name, "mpeg")) return IC_VIDEO;
     if (is_media_name(FE(e)->name)) return IC_AUDIO;

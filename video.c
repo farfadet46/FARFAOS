@@ -190,10 +190,22 @@ static inline void put(u8 *d, u32 c) {
     else *(u16 *)d = ((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x1F);
 }
 
+/* filtre d'écran (réglages rapides) : luminosité et éclairage nocturne, par tables */
+static u8 lut[3][256];
+static int filt;
+void video_filter(int dim, int night) {
+    static const int warm[3] = { 100, 86, 64 };
+    filt = dim || night;
+    for (int c = 0; c < 3; c++)
+        for (int i = 0; i < 256; i++) lut[c][i] = i * (100 - dim) * (night ? warm[c] : 100) / 10000;
+    front_ok = 0;                                   /* tout l'écran sera renvoyé */
+}
+static inline u32 filt_px(u32 c) { return lut[0][c >> 16 & 255] << 16 | lut[1][c >> 8 & 255] << 8 | lut[2][c & 255]; }
 static void send(int x, int y, int n) {            /* n pixels de la ligne y, depuis bb */
     u32 *s = bb + y * scr_w + x;
     u8 *d = (u8 *)(fb + y * pitch + x * (scr_bpp / 8));
-    if (scr_bpp == 32 && fb_rgb) for (int i = 0; i < n; i++) { u32 c = s[i]; ((u32 *)d)[i] = (c & 0xFF00) | (c >> 16 & 0xFF) | (c & 0xFF) << 16; }
+    if (filt) { int bp = scr_bpp / 8; for (int i = 0; i < n; i++, d += bp) put(d, filt_px(s[i])); }
+    else if (scr_bpp == 32 && fb_rgb) for (int i = 0; i < n; i++) { u32 c = s[i]; ((u32 *)d)[i] = (c & 0xFF00) | (c >> 16 & 0xFF) | (c & 0xFF) << 16; }
     else if (scr_bpp == 32) memcpy(d, s, n * 4);
     else if (scr_bpp == 24) for (int i = 0; i < n; i++, d += 3) put(d, s[i]);
     else for (int i = 0; i < n; i++, d += 2) put(d, s[i]);
@@ -243,6 +255,6 @@ static void present(int x, int y, int w, int h) {
 
 void video_put_front(int x, int y, color c) {
     if (x < 0 || y < 0 || x >= scr_w || y >= scr_h) return;
-    put((u8 *)(fb + y * pitch + x * (scr_bpp / 8)), c);
+    put((u8 *)(fb + y * pitch + x * (scr_bpp / 8)), filt ? filt_px(c) : c);
     if (front) front[y * scr_w + x] = c;
 }

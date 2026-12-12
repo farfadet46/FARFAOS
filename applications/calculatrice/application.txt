@@ -1,0 +1,7 @@
+id          = calculatrice
+nom         = Calculatrice
+version     = 1.0.0
+auteur      = farfadet
+categorie   = bureautique
+description = Calculatrice standard : opérations, pourcentage, racine carrée, historique des calculs, copier-coller.
+icone       = icone.png

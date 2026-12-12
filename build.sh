@@ -15,11 +15,13 @@ OBJS="obj/isr.o"
 # applications intégrées (applications/*/) : compilées avec le SDK comme n'importe quelle application,
 # paquets rangés dans applications/ (catalogue en ligne) et dans le module (mod_apps_data.c)
 for d in applications/*/; do [ -f "$d/application.txt" ] || continue; sdk/construire.sh "$d" "applications/$(basename "$d").fapp" >/dev/null; done
-python3 tools/genapps.py applications/*.fapp > mod_apps_data.c
+python3 tools/genapps.py --icone-lua sdk/icone-lua.png --exemples-lua sdk/exemples-lua applications/*.fapp > mod_apps_data.c
 python3 tools/gencatalog.py applications
-BUILD_ID=$(cat *.c *.h lib/*.h | sha256sum | cut -c1-8)
+BUILD_ID=$(cat *.c *.h lib/*.h lib/lua/*.[ch] lib/lua/libc/*.h lib/lua/fhdr/*.h | sha256sum | cut -c1-8)
 for f in *.c; do
     case "$f" in
+    ext_lua.c) gcc $CFLAGS -nostdinc -isystem "$(gcc -print-file-name=include)" -Ilib/lua/libc -Iinc -w -DBUILD_ID=0x$BUILD_ID -c "$f" -o "obj/${f%.c}.o" ;;
+    mod_lua*.c) gcc $CFLAGS -Ilib/lua/fhdr -DBUILD_ID=0x$BUILD_ID -c "$f" -o "obj/${f%.c}.o" ;;
     ext_*) gcc $CFLAGS -nostdinc -isystem "$(gcc -print-file-name=include)" -Iinc -w -DBUILD_ID=0x$BUILD_ID -c "$f" -o "obj/${f%.c}.o" ;;
     *) gcc $CFLAGS -DBUILD_ID=0x$BUILD_ID -c "$f" -o "obj/${f%.c}.o" ;;
     esac

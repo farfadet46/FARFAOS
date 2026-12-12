@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v02.034 (12/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.035 (12/12/2026)
 
 Un projet de **farfadet**.
 
@@ -10,6 +10,7 @@ La version 1.3 agrandit le disque système (**FarfaFS 4** : toute la clé, jusqu
 La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), avec ses propres pilotes de disques SATA (AHCI) et NVMe.
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
+La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -148,7 +149,20 @@ Une application installable est un fichier **`.fapp`** : un petit programme comp
 - **Applications intégrées** : Calculatrice, Horloge, Démineur, 2048 et Serpent sont maintenant des applications installables comme les autres (dossier `applications/` des sources), livrées avec le système. Une version plus récente, installée depuis un fichier ou le catalogue, les remplace sans recompiler FarfaOS.
 - Les paquets installés sont dans le dossier caché `/Applications` ; les données de chaque application (réglages, records, fichiers) dans `/Applications/Données/<identifiant>`.
 - **Sécurité** : une application a accès à tout le système et à vos fichiers (FarfaOS ne les isole pas les unes des autres). N'installez que des applications dont vous connaissez l'auteur. FarfaOS vérifie seulement que le paquet est complet (somme de contrôle) et bien formé.
-- **Créer vos applications** : voir le tutoriel PDF `Creer-une-application-FarfaOS.pdf` et le dossier `sdk` (en-tête `farfa.h`, exemples `bonjour` et `pense-bete`, script `construire.sh`). Il faut un Linux (ou WSL sous Windows) avec `gcc`, `binutils` et Python 3.
+- **Créer vos applications** : directement dans FarfaOS avec l'**Atelier Lua** (ci-dessous), ou en C sur un PC : voir le tutoriel PDF `Creer-une-application-FarfaOS.pdf` et le dossier `sdk` (en-tête `farfa.h`, exemples `bonjour` et `pense-bete`, script `construire.sh`). Le C demande un Linux (ou WSL sous Windows) avec `gcc`, `binutils` et Python 3.
+
+## L'Atelier Lua
+
+Menu Démarrer > Système > **Atelier Lua** (ou double-clic sur un fichier `.lua`). On y écrit une application dans le langage **Lua 5.4**, avec des noms de fonctions en français (`fenetre.ouvrir`, `dessin.texte`, `fichier.lire`…), sans rien installer sur un autre ordinateur.
+
+- **Éditeur** : coloration du code, numéros de ligne, indentation automatique (Entrée après `then`, `do`, `function…` ; `end`, `else` et `until` reviennent d'un cran), Tab / Maj+Tab sur plusieurs lignes, Ctrl+K pour commenter, annuler et rétablir (40 étapes), rechercher (Ctrl+F, F3), aller à la ligne (Ctrl+G), presse-papiers.
+- **Exécuter (F5)** : le programme tourne aussitôt, comme une vraie application (fenêtre, icône dans la barre des tâches), sans être installé. `print` écrit dans la **console** en bas. Une erreur arrête le programme : elle s'affiche en français dans la console (« Erreur ligne 8 : indexation impossible d'une valeur nil (variable locale 't') »), la ligne est marquée en rouge, et un clic sur l'erreur y ramène. Une boucle qui ne rend pas la main pendant 5 secondes est interrompue. **Arrêter** (Maj+F5) ferme le programme.
+- **Propriétés** : nom, identifiant, version, auteur, description, catégorie du menu Démarrer, icône (PNG ou JPEG) et types de fichiers ouverts. Elles sont rangées au début du programme, en commentaires : `-- @nom: Mon jeu`, `-- @id: mon-jeu`, `-- @version: 1.0`… On peut aussi les écrire à la main.
+- **Créer l'application** (Ctrl+B) : vérifie le programme, puis enregistre `identifiant.fapp` (Documents par défaut). Ce fichier se partage comme n'importe quel fichier (clé USB, courrier, site web) et **s'installe d'un double-clic sur n'importe quel FarfaOS v02.035 ou plus récent** ; l'Atelier propose aussi de l'installer tout de suite. Les versions plus anciennes de FarfaOS répondent « Format d'application inconnu ».
+- **Exemples** (menu Exemples) : Bonjour (champ de saisie et bouton), Ardoise (dessin à la souris), Balles rebondissantes (animation), Horloge à aiguilles, Devine le nombre (boîtes de dialogue, menus, record), Mémo (liste gardée dans un fichier). **Aide** (F1) : toutes les fonctions, sur une page.
+- Ce que voit un programme Lua : `fenetre`, `dessin`, `champ`, `image`, `fichier`, `reglage`, `temps`, `son`, `presse_papiers`, `systeme`, `theme()`, `rvb()`, `message`, `saisie`, `choisir_fichier`, `notification`, et les bibliothèques standard de Lua `math`, `string`, `table`, `utf8`, `coroutine` (pas `io` ni `os` : les fichiers passent par `fichier`). Chaque programme a sa propre mémoire (64 Mo au plus).
+- Les accents s'affichent ; les autres symboles (π, emoji…) deviennent « ? » (polices Latin-1).
+- **Sécurité** : comme les applications en C, une application Lua a accès à vos fichiers. N'installez que celles dont vous connaissez l'auteur.
 
 ## Les jeux
 
@@ -311,6 +325,8 @@ Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, app
 
 `build.sh` compile chaque dossier de `applications/` avec le SDK (`sdk/construire.sh`), comme le ferait n'importe quel développeur : les paquets `applications/*.fapp` sont rangés dans le module (`mod_apps_data.c`, produit par `tools/genapps.py`) et `tools/gencatalog.py` écrit `applications/catalogue.txt`. Publier une mise à jour : changer la version dans `application.txt`, reconstruire, pousser `applications/` sur GitHub ; FarfaOS la propose dans « Applications ». `mod_apps.c` lit les paquets, charge le programme (ELF 32 bits « position-independent », relocations `R_386_RELATIVE`) et lui donne l'API de `sdk/farfa.h`.
 
+Les paquets de **format 2** contiennent un programme Lua (texte UTF-8) au lieu du programme ELF : `mod_lua.c` le compile et l'exécute avec l'interpréteur de `ext_lua.c` (Lua 5.4.7, sources d'origine dans `lib/lua/`, petite bibliothèque C dans `lib/lua/libc/` : printf et strtod, fonctions mathématiques x87, setjmp/longjmp, allocateur par programme). Les fonctions Lua passent par la même API que les applications en C. Un paquet Lua se fabrique aussi sur un PC : `python3 sdk/farfapack.py programme.lua` (le manifeste est lu dans les lignes `-- @cle: valeur`). Les exemples de l'Atelier sont dans `sdk/exemples-lua/` ; `build.sh` les range dans le module avec l'icône par défaut `sdk/icone-lua.png`.
+
 ## Organisation des sources
 
 | Fichier | Rôle |
@@ -335,13 +351,16 @@ Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, app
 | `loader.asm` | Décompression du noyau au démarrage. |
 | `app_*.c` | Applications du système (`app_install.c` : installation sur un disque dur). |
 | `mod_apps.c` | Applications installables : paquets `.fapp`, chargement, API, fenêtre d'installation, application « Applications » et catalogue en ligne. |
-| `sdk/` | SDK : `farfa.h` (API), `farfa_rt.c`, `construire.sh`, `farfapack.py`, exemples. |
+| `mod_lua.c`, `lua_host.h` | Programmes Lua : fonctions FarfaOS en français, rappels des fenêtres, erreurs (traduites), boucles bloquées. |
+| `mod_luaide.c` | Atelier Lua : éditeur, console, propriétés, aide, création des paquets `.fapp`. |
+| `ext_lua.c`, `lib/lua/` | Interpréteur Lua 5.4.7 (Lua.org, PUC-Rio, licence MIT) et la bibliothèque C minimale qu'il lui faut. |
+| `sdk/` | SDK : `farfa.h` (API), `farfa_rt.c`, `construire.sh`, `farfapack.py`, exemples en C, exemples Lua (`exemples-lua/`). |
 | `applications/` | Applications intégrées (Calculatrice, Horloge, Démineur, 2048, Serpent) écrites avec le SDK, leurs paquets et le catalogue en ligne. |
 | `hda.c` | Carte son HD Audio. |
 | `ext.c`, `ext_*.c`, `mod_*.c` | Module complémentaire : chargement ; décodeurs ; Photos (`mod_photos.c`), Lecteur multimédia (`mod_media.c`), Navigateur (`mod_web.c`) et Courrier (`mod_mail.c`) ; archives ZIP (`mod_zip.c`). |
 | `clipboard.c` | Historique du presse-papiers. |
 | `pins.c` | Éléments épinglés à la barre des tâches. |
-| `lib/` | Bibliothèques d'autres auteurs : stb_image (Sean Barrett, domaine public ou MIT), minimp3 (lieff, CC0), pl_mpeg (Dominic Szablewski, MIT). |
+| `lib/` | Bibliothèques d'autres auteurs : stb_image (Sean Barrett, domaine public ou MIT), minimp3 (lieff, CC0), pl_mpeg (Dominic Szablewski, MIT), Lua 5.4.7 (Lua.org, PUC-Rio, MIT). |
 | `main.c` | Point d'entrée du noyau. |
 | `efi/loader.c`, `efi/tramp.asm` | Chargeur UEFI (BOOTX64.EFI) et passage du mode 64 bits au mode 32 bits. |
 | `uefi.c`, `bootinfo.h` | Démarrage UEFI côté noyau : mémoire, APIC, disque de démarrage. |

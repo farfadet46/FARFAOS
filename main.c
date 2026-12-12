@@ -39,6 +39,7 @@ int file_icon(int e) {
     if (name_has_ext(FE(e)->name, "mpg") || name_has_ext(FE(e)->name, "mpeg")) return IC_VIDEO;
     if (is_media_name(FE(e)->name)) return IC_AUDIO;
     if (name_has_ext(FE(e)->name, "fapp")) return IC_APPS;
+    if (name_has_ext(FE(e)->name, "lua")) return IC_LUA;
     return IC_DOC;
 }
 const char *file_type(int e) {
@@ -60,6 +61,7 @@ const char *file_type(int e) {
     if (name_has_ext(n, "txt")) return "Document texte";
     if (name_has_ext(n, "zip")) return "Dossier compress\xc3\xa9 (ZIP)";
     if (name_has_ext(n, "fapp")) return "Application FarfaOS";
+    if (name_has_ext(n, "lua")) return "Programme Lua";
     if (name_has_ext(n, "fdoc")) return "Document mis en forme";
     if (name_has_ext(n, "html") || name_has_ext(n, "htm")) return "Page web";
     return "Fichier";
@@ -72,6 +74,7 @@ void shell_open(int e) {
     else if (is_media_name(FE(e)->name)) { if (need_ext()) media_open(e); }
     else if (name_has_ext(FE(e)->name, "zip")) { if (need_ext()) zip_prompt(e); }
     else if (name_has_ext(FE(e)->name, "fapp")) { if (need_ext()) xapp_install_prompt(e); }   /* installer l'application */
+    else if (name_has_ext(FE(e)->name, "lua")) { if (need_ext()) luaide_open(e); }            /* Atelier Lua */
     else { int x = ext_ok ? xapp_for_file(e) : -1; if (x >= 0) xapp_run(x, e); else notepad_open(e); }
 }
 int is_image_name(const char *n) {
@@ -111,6 +114,7 @@ void app_launch(int app) {
     case APP_PHOTOS: if (need_ext()) photos_open(-1); break;
     case APP_MEDIA: if (need_ext()) media_open(-1); break;
     case APP_APPS: if (need_ext()) apps_open(); break;
+    case APP_LUAIDE: if (need_ext()) luaide_open(-1); break;
     }
 }
 

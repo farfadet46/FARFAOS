@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
 """farfapack.py - fabrique un paquet d'application FarfaOS (.fapp).
 
-    python3 farfapack.py application.txt programme.elf sortie.fapp
+    python3 farfapack.py application.txt programme.elf sortie.fapp     (application en C)
+    python3 farfapack.py programme.lua [sortie.fapp]                   (application en Lua)
+    python3 farfapack.py application.txt programme.lua sortie.fapp
+
+Un programme Lua porte son manifeste dans ses premières lignes, comme dans l'Atelier Lua :
+    -- @nom: Mon application
+    -- @id: monappli
+    -- @version: 1.0
+    -- @icone: icone.png      (facultatif ; sinon l'icône Lua par défaut)
 
 application.txt contient des lignes « cle = valeur » :
     id          = monappli          (minuscules, chiffres et tirets ; identifie l'application)
@@ -90,21 +98,54 @@ def verifier_elf(code):
                                '(une fonction ou une variable extérieure est utilisée ?)')
 
 
+def lire_entete_lua(chemin):
+    """manifeste d'un programme Lua : lignes « -- @cle: valeur » au début du fichier"""
+    m = {}
+    with open(chemin, encoding='utf-8-sig') as f:
+        for ligne in f:
+            t = ligne.strip()
+            if not t:
+                continue
+            if not t.startswith('--'):
+                break
+            t = t[2:].strip()
+            if t.startswith('@') and ':' in t:
+                k, v = t[1:].split(':', 1)
+                m[k.strip().lower()] = v.strip()
+    for k in ('id', 'nom'):
+        if not m.get(k):
+            erreur(f'{chemin} : il manque la ligne « -- @{k}: ... » au début du programme')
+    m.setdefault('version', '1.0')
+    m.setdefault('icone', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icone-lua.png'))
+    return m
+
+
 def numero(version):
     try:
-        a, b, c = (int(x) for x in version.split('.'))
+        parts = [int(x) for x in version.split('.')]
+        if not 1 <= len(parts) <= 3:
+            raise ValueError
+        a, b, c = parts + [0] * (3 - len(parts))
     except ValueError:
-        erreur('« version » doit être de la forme 1.2.3')
+        erreur('« version » doit être de la forme 1.2.3 (ou 1.2)')
     if not (0 <= a < 1000 and 0 <= b < 100 and 0 <= c < 100):
         erreur('« version » : nombres trop grands')
     return a * 10000 + b * 100 + c
 
 
 def main():
-    if len(sys.argv) != 4:
+    lua = False
+    if len(sys.argv) in (2, 3) and sys.argv[1].endswith('.lua'):
+        elf = manif = sys.argv[1]
+        m = lire_entete_lua(elf)
+        sortie = sys.argv[2] if len(sys.argv) == 3 else os.path.join(os.path.dirname(elf), m['id'] + '.fapp')
+        lua = True
+    elif len(sys.argv) == 4:
+        manif, elf, sortie = sys.argv[1:]
+        m = lire_manifeste(manif)
+        lua = elf.endswith('.lua')
+    else:
         sys.exit(__doc__)
-    manif, elf, sortie = sys.argv[1:]
-    m = lire_manifeste(manif)
     ident = m['id']
     if not all(c.isdigit() or ('a' <= c <= 'z') or c == '-' for c in ident) or len(ident) > 31:
         erreur('« id » : minuscules sans accents, chiffres et tirets seulement (31 au plus)')
@@ -112,17 +153,27 @@ def main():
     if cat not in CATEGORIES:
         erreur('« categorie » doit être : ' + ', '.join(CATEGORIES))
     code = open(elf, 'rb').read()
-    verifier_elf(code)
+    if lua:
+        if code.startswith(b'\xef\xbb\xbf'):
+            code = code[3:]
+        try:
+            code.decode('utf-8')
+        except UnicodeDecodeError:
+            erreur('le programme Lua doit être enregistré en UTF-8')
+        if code[:1] == b'\x1b':
+            erreur('le code Lua précompilé n\'est pas accepté : donnez le texte du programme')
+    else:
+        verifier_elf(code)
     icone = b''
     if m.get('icone'):
         p = os.path.join(os.path.dirname(manif), m['icone'])
         icone = open(p, 'rb').read()
-        if icone[:8] != b'\x89PNG\r\n\x1a\n':
-            erreur('l\'icône doit être une image PNG')
+        if icone[:8] != b'\x89PNG\r\n\x1a\n' and icone[:3] != b'\xff\xd8\xff':
+            erreur('l\'icône doit être une image PNG ou JPEG')
     corps = icone + code
     h = bytearray(512)
     h[0:4] = b'FAPP'
-    struct.pack_into('<HHII', h, 4, 1, 512, API_VERSION, numero(m['version']))
+    struct.pack_into('<HHII', h, 4, 2 if lua else 1, 512, API_VERSION, numero(m['version']))
     h[16:48] = champ(ident, 32, 'id')
     h[48:96] = champ(m['nom'], 48, 'nom')
     h[96:112] = champ(m['version'], 16, 'version')

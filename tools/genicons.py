@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Génère icons.c : icônes RGBA originales (16, 24, 32 px) et pointeur de souris.
 Chaque icône est dessinée en 256x256 puis réduite (rendu lissé)."""
-import sys, math, os
+import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lzpack
 from PIL import Image, ImageDraw, ImageFont
@@ -431,6 +431,35 @@ def ic_apps(im):
         rounded(im, (x, y, x + 88, y + 88), 22, vgrad((89, 89), c1, c2))
 
 
+def crescent(im, cx, cy, r, cut, fill):
+    """croissant de lune : disque moins un disque décalé vers le haut à droite"""
+    m = Image.new('L', (S, S), 0)
+    d = ImageDraw.Draw(m)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+    d.ellipse((cx - r + cut, cy - r - cut * 0.6, cx + r + cut, cy + r - cut * 0.6), fill=0)
+    im.alpha_composite(Image.composite(Image.new('RGBA', (S, S), fill), Image.new('RGBA', (S, S), (0, 0, 0, 0)), m))
+
+
+def ic_lua(im):
+    """Atelier Lua (et fichiers .lua) : carré bleu nuit, croissant de lune et lignes de code"""
+    shadow(im, (28, 28, 228, 228), 40)
+    rounded(im, (28, 28, 228, 228), 40, vgrad((201, 201), (52, 84, 196, 255), (24, 36, 120, 255)))
+    crescent(im, 156, 96, 44, 30, (255, 214, 90, 255))
+    d = ImageDraw.Draw(im)
+    for k, (x, w) in enumerate(((60, 70), (84, 92), (84, 60), (60, 104))):
+        y = 132 + k * 22
+        d.rounded_rectangle((x, y, x + w, y + 11), 5, fill=(160, 200, 255, 255) if k != 1 else (255, 255, 255, 255))
+
+
+def ic_luaapp(im):
+    """icône par défaut d'une application écrite en Lua"""
+    shadow(im, (24, 24, 232, 232), 48)
+    rounded(im, (24, 24, 232, 232), 48, vgrad((209, 209), (132, 94, 247, 255), (82, 48, 182, 255)))
+    crescent(im, 120, 136, 70, 46, (255, 255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.ellipse((168, 62, 196, 90), fill=(255, 214, 90, 255))
+
+
 GLYPH = (176, 104, 0, 255)
 
 
@@ -475,7 +504,7 @@ ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal)
          ('photos', ic_photos), ('media', ic_media), ('mines', ic_mines), ('g2048', ic_2048),
          ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)] + \
         [('f_' + k, (lambda k: lambda im: ufolder(im, k))(k)) for k in ('desk', 'docs', 'pics', 'music', 'videos', 'dl')] + \
-        [('apps', ic_apps)]
+        [('apps', ic_apps), ('lua', ic_lua)]
 
 
 def to_bytes(im):
@@ -502,6 +531,9 @@ def cursor(scale):
 
 
 def main():
+    im = canvas()                            # icône par défaut des applications Lua (paquets de l'Atelier Lua)
+    ic_luaapp(im)
+    im.resize((64, 64), Image.LANCZOS).save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sdk', 'icone-lua.png'))
     out = ['/* icons.c - généré par tools/genicons.py : ne pas modifier */', '#include "gfx.h"']
     blob = bytearray()
     for name, fn in ICONS:

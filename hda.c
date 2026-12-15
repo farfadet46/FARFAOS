@@ -275,6 +275,7 @@ void audio_write(const s16 *lr, int frames) {
     }
 }
 static void syn_poll(void);
+void (*audio_mix_hook)(void);            /* posé par le module (mod_jeu.c) */
 void audio_poll(void) {                                 /* garde un peu de silence d'avance */
     if (!present) return;
     syn_poll();
@@ -299,6 +300,7 @@ void audio_poll(void) {                                 /* garde un peu de silen
         }
         if (custom_pos >= total_out) { kfree(custom_wav); custom_wav = NULL; }
     }
+    if (audio_mix_hook) audio_mix_hook();            /* sons des jeux (mélangeur du module) */
     u32 q = queued();
     while (q < MIN_AHEAD) { *(u32 *)(ring + wr) = 0; wr = (wr + 4) % RING; q += 4; }
 }

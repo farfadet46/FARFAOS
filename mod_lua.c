@@ -643,6 +643,157 @@ static int l_img_creer(lua_State *L) {              /* image.creer(largeur, haut
     for (int k = 0; k < w * h; k++) m->im.pixels[k] = c;
     return 1;
 }
+/* ---------- kit jeux : clavier, sons, sprites, dessin dans une image, grand texte ---------- */
+static int key_code(const char *n) {                /* nom de touche (comme t.touche) -> code */
+    static const char *const sp[] = { "haut", "bas", "gauche", "droite", "debut", "fin", "pgprec", "pgsuiv", "inser", "suppr",
+        "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", NULL };
+    for (int k = 0; sp[k]; k++) if (!strcmp(n, sp[k])) return TOUCHE_HAUT + k;
+    if (!strcmp(n, "entree")) return TOUCHE_ENTREE;
+    if (!strcmp(n, "echap")) return TOUCHE_ECHAP;
+    if (!strcmp(n, "tab")) return TOUCHE_TAB;
+    if (!strcmp(n, "retour")) return TOUCHE_RETOUR;
+    if (!strcmp(n, "espace")) return ' ';
+    if (!strcmp(n, "maj")) return TOUCHE_MAJ;
+    if (!strcmp(n, "ctrl")) return TOUCHE_CTRL;
+    if (!strcmp(n, "alt")) return TOUCHE_ALT;
+    const unsigned char *u = (const unsigned char *)n;
+    if (u[0] && !u[1]) return u[0] >= 'A' && u[0] <= 'Z' ? u[0] + 32 : u[0];
+    if (u[0] == 0xC3 && u[1] >= 0x80 && !u[2]) return 0xC0 + (u[1] & 0x3F);      /* é, è, à, ç, ù (UTF-8) */
+    return 0;
+}
+static int l_enfoncee(lua_State *L) {               /* clavier.enfoncee("gauche", ...) : vrai si l'une est enfoncée */
+    int n = lua_gettop(L), r = 0;
+    for (int i = 1; i <= n && !r; i++) { int c = key_code(luaL_checkstring(L, i)); if (c) r = F->touche_enfoncee(c); }
+    lua_pushboolean(L, r);
+    return 1;
+}
+static const luaL_Reg clavier_f[] = { { "enfoncee", l_enfoncee }, { NULL, NULL } };
+
+struct lson { int id; };
+static int son_gc(lua_State *L) { struct lson *s = luaL_checkudata(L, 1, "FarfaSon"); if (s->id) F->son_liberer(s->id); s->id = 0; return 0; }
+static int son_push(lua_State *L, const void *d, int n, const char *nom) {
+    int id = d ? F->son_charger(d, n) : 0;
+    if (!id) {
+        lua_pushnil(L);
+        if (!d) lua_pushfstring(L, "ressource \xc2\xab %s \xc2\xbb introuvable", nom);
+        else lua_pushfstring(L, "\xc2\xab %s \xc2\xbb : son illisible (WAV ou MP3 attendu)", nom);
+        return 2;
+    }
+    struct lson *s = lua_newuserdatauv(L, sizeof *s, 0);
+    s->id = id;
+    luaL_setmetatable(L, "FarfaSon");
+    return 1;
+}
+static int l_son_charger(lua_State *L) {            /* son.charger("sons/saut.wav") : ressource du paquet */
+    const char *nm = luaL_checkstring(L, 1); int n;
+    const void *d = F->ressource(nm, &n);
+    return son_push(L, d, n, nm);
+}
+static int l_son_donnees(lua_State *L) {            /* son.depuis_donnees(texte) : WAV ou MP3 lu ailleurs (fichier.lire) */
+    size_t n; const char *d = luaL_checklstring(L, 1, &n);
+    return son_push(L, d, (int)n, "donn\xc3\xa9""es");
+}
+static int son_jouer(lua_State *L) {                /* s:jouer([volume], [boucle]) -> voix */
+    struct lson *s = luaL_checkudata(L, 1, "FarfaSon");
+    if (!s->id) return luaL_error(L, "son lib\xc3\xa9r\xc3\xa9");
+    lua_pushinteger(L, F->son_jouer(s->id, opti(L, 2, 100), lua_toboolean(L, 3)));
+    return 1;
+}
+static int l_son_arreter(lua_State *L) { F->son_arreter(opti(L, 1, 0)); return 0; }
+static int l_son_volume(lua_State *L) { F->son_volume(geti(L, 1), geti(L, 2)); return 0; }
+static int l_son_en_cours(lua_State *L) { lua_pushboolean(L, F->son_en_cours(geti(L, 1))); return 1; }
+static int l_musique(lua_State *L) {                /* son.musique("musique.mp3", [boucle = vrai], [volume = 100]) */
+    const char *nm = luaL_checkstring(L, 1); int n;
+    const void *d = F->ressource(nm, &n);
+    int loop = lua_isnoneornil(L, 2) ? 1 : lua_toboolean(L, 2);
+    if (!d) { lua_pushnil(L); lua_pushfstring(L, "ressource \xc2\xab %s \xc2\xbb introuvable", nm); return 2; }
+    if (!F->musique_jouer(d, n, loop, opti(L, 3, 100))) { lua_pushnil(L); lua_pushfstring(L, "\xc2\xab %s \xc2\xbb : musique illisible (MP3 ou WAV attendu)", nm); return 2; }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+static int l_musique_arreter(lua_State *L) { (void)L; F->musique_arreter(); return 0; }
+static int l_musique_volume(lua_State *L) { F->musique_volume(geti(L, 1)); return 0; }
+
+/* dessin.sprite(img, x, y, { partie = { x, y, l, h }, echelle = 2, largeur = , hauteur = , angle = 30,
+ *               miroir = "h" | "v" | "hv", lisse = true, opacite = 255 }) ; x, y : coin en haut à gauche */
+static float optf(lua_State *L, int t, const char *k, float d) {
+    lua_getfield(L, t, k);
+    float v = lua_isnumber(L, -1) ? (float)lua_tonumber(L, -1) : d;
+    lua_pop(L, 1);
+    return v;
+}
+static struct limg *chk_img(lua_State *L, int i);
+static int l_sprite(lua_State *L) {
+    need_draw(L);
+    struct limg *m = chk_img(L, 1);
+    float x = (float)luaL_checknumber(L, 2), y = (float)luaL_checknumber(L, 3);
+    int sx = 0, sy = 0, sl = m->im.largeur, sh = m->im.hauteur, fl = 0, op = 255;
+    float ech = 1, ang = 0, w = -1, h = -1;
+    if (lua_istable(L, 4)) {
+        lua_getfield(L, 4, "partie");
+        if (lua_istable(L, -1)) {
+            for (int k = 1; k <= 4; k++) {
+                lua_rawgeti(L, -1, k);
+                int v = (int)lua_tointeger(L, -1);
+                if (k == 1) sx = v; else if (k == 2) sy = v; else if (k == 3) sl = v; else sh = v;
+                lua_pop(L, 1);
+            }
+        }
+        lua_pop(L, 1);
+        ech = optf(L, 4, "echelle", 1); ang = optf(L, 4, "angle", 0);
+        w = optf(L, 4, "largeur", -1); h = optf(L, 4, "hauteur", -1);
+        op = (int)optf(L, 4, "opacite", 255);
+        lua_getfield(L, 4, "miroir");
+        const char *mi = lua_tostring(L, -1);
+        if (mi) { for (; *mi; mi++) { if (*mi == 'h') fl |= SPRITE_MIROIR_H; if (*mi == 'v') fl |= SPRITE_MIROIR_V; } }
+        lua_pop(L, 1);
+        lua_getfield(L, 4, "lisse"); if (lua_toboolean(L, -1)) fl |= SPRITE_LISSE; lua_pop(L, 1);
+    } else if (lua_isnumber(L, 4)) ech = (float)lua_tonumber(L, 4);
+    if (w < 0) w = sl * ech;
+    if (h < 0) h = sh * ech;
+    F->sprite(&m->im, sx, sy, sl, sh, x + w / 2, y + h / 2, w, h, ang, fl, op);
+    return 0;
+}
+static int img_dessiner(lua_State *L) {             /* img:dessiner(function() dessin.rect(...) end) */
+    struct limg *m = chk_img(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    struct lhost *h = H(L);
+    if (!F->dessiner_dans(&m->im)) return luaL_error(L, "img:dessiner : d\xc3\xa9j\xc3\xa0 en train de dessiner dans une image");
+    h->drawing++;
+    lua_pushvalue(L, 2);
+    int st = lua_pcall(L, 0, 0, 0);
+    h->drawing--;
+    F->dessiner_dans_fin();
+    if (st != LUA_OK) return lua_error(L);
+    return 0;
+}
+static int has_sub(const char *s, const char *w) {
+    for (; *s; s++) { int k = 0; while (w[k] && s[k] == w[k]) k++; if (!w[k]) return 1; }
+    return 0;
+}
+static int style_of(lua_State *L, int i) {          /* "sans", "serif", "mono", avec " gras" */
+    const char *s = luaL_optstring(L, i, "sans");
+    int st = TEXTE_SANS;
+    if (has_sub(s, "serif")) st = TEXTE_SERIF;
+    if (has_sub(s, "mono")) st = TEXTE_MONO;
+    if (has_sub(s, "gras")) st |= TEXTE_GRAS;
+    return st;
+}
+static int l_grand_texte(lua_State *L) {            /* dessin.grand_texte(x, y, texte, taille, [couleur], [style]) -> x après */
+    need_draw(L);
+    lua_pushinteger(L, F->grand_texte(geti(L, 1), geti(L, 2), optcol(L, 5, F->theme()->texte), luaL_tolstring(L, 3, NULL), geti(L, 4), style_of(L, 6)));
+    return 1;
+}
+static int l_grand_texte_centre(lua_State *L) {     /* dessin.grand_texte_centre(x, y, largeur, texte, taille, [couleur], [style]) */
+    need_draw(L);
+    const char *t = luaL_tolstring(L, 4, NULL);
+    int sz = geti(L, 5), st = style_of(L, 7);
+    F->grand_texte(geti(L, 1) + (geti(L, 3) - F->grand_texte_largeur(t, sz, st)) / 2, geti(L, 2), optcol(L, 6, F->theme()->texte), t, sz, st);
+    return 0;
+}
+static int l_largeur_grand(lua_State *L) { lua_pushinteger(L, F->grand_texte_largeur(luaL_tolstring(L, 1, NULL), geti(L, 2), style_of(L, 3))); return 1; }
+static int l_hauteur_grand(lua_State *L) { lua_pushinteger(L, F->grand_texte_hauteur(geti(L, 1), style_of(L, 2))); return 1; }
+
 /* ---------- ressources du paquet ---------- */
 static int l_res_lire(lua_State *L) {               /* ressource.lire(nom) → données (texte) ou nil, erreur */
     int n; const char *nm = luaL_checkstring(L, 1);
@@ -854,9 +1005,11 @@ static const luaL_Reg dessin_f[] = {
     { "anneau", l_anneau }, { "ligne", l_ligne }, { "texte", l_texte }, { "texte_centre", l_texte_centre },
     { "texte_tronque", l_texte_tronque }, { "largeur_texte", l_largeur_texte }, { "hauteur_police", l_hauteur_police },
     { "decoupe", l_decoupe }, { "bouton", l_bouton }, { "case", l_case }, { "interrupteur", l_inter }, { "option", l_option },
-    { "carte", l_carte }, { "defilement", l_defil }, { "image", l_dessin_image }, { NULL, NULL } };
+    { "carte", l_carte }, { "defilement", l_defil }, { "image", l_dessin_image }, { "sprite", l_sprite },
+    { "grand_texte", l_grand_texte }, { "grand_texte_centre", l_grand_texte_centre }, { "largeur_grand_texte", l_largeur_grand },
+    { "hauteur_grand_texte", l_hauteur_grand }, { NULL, NULL } };
 static const luaL_Reg img_m[] = { { "largeur", img_largeur }, { "hauteur", img_hauteur }, { "pixel", img_pixel },
-    { "remplir", img_remplir }, { "rect", img_rect }, { "liberer", img_gc }, { NULL, NULL } };
+    { "remplir", img_remplir }, { "rect", img_rect }, { "liberer", img_gc }, { "dessiner", img_dessiner }, { NULL, NULL } };
 static const luaL_Reg img_f[] = { { "charger", l_img_charger }, { "creer", l_img_creer }, { NULL, NULL } };
 static const luaL_Reg champ_m[] = { { "dessiner", champ_dessiner }, { "clavier", champ_clavier }, { "texte", champ_texte },
     { "definir", champ_definir }, { NULL, NULL } };
@@ -867,7 +1020,10 @@ static const luaL_Reg fichier_f[] = {
     { "creer_dossier", l_f_creer }, { "supprimer", l_f_suppr }, { "ouvrir", l_f_ouvrir }, { NULL, NULL } };
 static const luaL_Reg reglage_f[] = { { "lire", l_reg_lire }, { "ecrire", l_reg_ecrire }, { NULL, NULL } };
 static const luaL_Reg temps_f[] = { { "ms", l_ms }, { "date", l_date }, { "rapide", l_rapide }, { NULL, NULL } };
-static const luaL_Reg son_f[] = { { "bip", l_bip }, { NULL, NULL } };
+static const luaL_Reg son_f[] = { { "bip", l_bip }, { "charger", l_son_charger }, { "depuis_donnees", l_son_donnees },
+    { "arreter", l_son_arreter }, { "volume", l_son_volume }, { "en_cours", l_son_en_cours }, { "musique", l_musique },
+    { "arreter_musique", l_musique_arreter }, { "volume_musique", l_musique_volume }, { NULL, NULL } };
+static const luaL_Reg son_m[] = { { "jouer", son_jouer }, { "liberer", son_gc }, { NULL, NULL } };
 static const luaL_Reg pp_f[] = { { "copier", l_copier }, { "coller", l_coller }, { NULL, NULL } };
 static const luaL_Reg sys_f[] = { { "version", l_version }, { "ecran", l_ecran }, { "quitter", l_quitter }, { NULL, NULL } };
 static const luaL_Reg glob_f[] = { { "message", l_message }, { "saisie", l_saisie }, { "choisir_fichier", l_choisir },
@@ -903,9 +1059,10 @@ void lua_app_start(const struct farfa_api *api, const char *name, const char *sr
     lua_pop(L, 1);
     newclass(L, "FarfaImage", img_m, img_gc);
     newclass(L, "FarfaChamp", champ_m, champ_gc);
+    newclass(L, "FarfaSon", son_m, son_gc);
     newlib(L, "fenetre", fen_f); newlib(L, "dessin", dessin_f); newlib(L, "image", img_f); newlib(L, "champ", champ_f);
     newlib(L, "fichier", fichier_f); newlib(L, "reglage", reglage_f); newlib(L, "temps", temps_f); newlib(L, "son", son_f);
-    newlib(L, "presse_papiers", pp_f); newlib(L, "systeme", sys_f); newlib(L, "ressource", res_f);
+    newlib(L, "presse_papiers", pp_f); newlib(L, "systeme", sys_f); newlib(L, "ressource", res_f); newlib(L, "clavier", clavier_f);
     lua_pushglobaltable(L); luaL_setfuncs(L, glob_f, 0); lua_pop(L, 1);
     /* hasard : graine différente à chaque lancement */
     lua_getglobal(L, "math"); lua_getfield(L, -1, "randomseed");

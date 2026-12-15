@@ -25,6 +25,7 @@
 #include "version.h"
 #include "sdk/farfa.h"
 #include "lua_host.h"
+#include "jeu.h"
 
 unsigned char *stbi_load_from_memory(const unsigned char *buf, int len, int *x, int *y, int *comp, int req);
 void stbi_image_free(void *p);
@@ -327,7 +328,8 @@ static const char *elf_load(const u8 *f, u32 n, struct xapp *a) {
     return NULL;
 }
 static int host_pending(void *h);
-static void drop_pkg(struct xapp *a) { if (a->rown) kfree((void *)a->rpkg); a->rpkg = NULL; a->rn = 0; a->rown = 0; }
+static void drop_pkg(struct xapp *a) {
+    jeu_fin_appli((int)(a - xa));                   /* sons et musique de l'application (la musique peut lire le paquet) */ if (a->rown) kfree((void *)a->rpkg); a->rpkg = NULL; a->rn = 0; a->rown = 0; }
 static void unload(struct xapp *a) {
     if (!a->code || a->nwin) return;
     if (a->fast) { a->fast = 0; pit_set(0); }
@@ -418,7 +420,9 @@ static void enter(struct xwin *x, struct window *w, int *save_app, struct window
     *save_app = cur; *save_w = cb_win; *sx = ox; *sy = oy; *sc = clip0;
     cur = x->app; cb_win = w; ox = CX(w); oy = CY(w); clip0 = gfx_get_clip();
 }
+static void a_target_end(void);
 static void leave(int save_app, struct window *save_w, int sx, int sy, struct rect sc) {
+    a_target_end();                                 /* dessin dans une image oublié ouvert : refermé */
     cur = save_app; cb_win = save_w; ox = sx; oy = sy; clip0 = sc;
 }
 #define CALL(w, stmt) do { struct xwin *x_ = w->data; int a_; struct window *w_; int sx_, sy_; struct rect c_; \
@@ -781,6 +785,42 @@ static Image *img_decode(const u8 *b, int n) {
     return im;
 }
 static Image *a_resimg(const char *nom) { int n; const u8 *b = a_res(nom, &n); return img_decode(b, n); }
+/* ---------- kit jeux (API 3) ---------- */
+static int a_held(int code) {
+    struct window *w = win_focused();
+    struct xwin *x = xw_of(w);
+    if (!x && w && w->owner) x = xw_of(w->owner);
+    if (!x || x->app != cur) return 0;
+    return kbd_held(code);
+}
+static int a_sload(const void *d, int n) { return jeu_son_charger(cur, d, n); }
+static void a_sfree(int s) { jeu_son_liberer(cur, s); }
+static int a_splay(int s, int v, int l) { return jeu_son_jouer(cur, s, v, l); }
+static void a_sstop(int v) { jeu_son_arreter(cur, v); }
+static void a_svol(int v, int vol) { jeu_son_regler(cur, v, vol); }
+static int a_splaying(int v) { return jeu_son_joue(cur, v); }
+static int a_mplay(const void *d, int n, int loop, int vol) { return jeu_musique(cur, d, n, loop, vol, 0); }
+static void a_mstop(void) { jeu_musique_arreter(cur); }
+static void a_mvol(int v) { jeu_musique_volume(cur, v); }
+static void a_sprite(const Image *im, int sx, int sy, int sl, int sh, float cx, float cy, float w, float h, float ang, int fl, int op) {
+    if (!im || !im->pixels) return;
+    jeu_sprite(im->pixels, im->largeur, im->hauteur, sx, sy, sl, sh, ox + cx, oy + cy, w, h, ang, fl, op);
+}
+static struct { int on, ox, oy; struct rect clip0; } TG;
+static int a_target(Image *im) {
+    if (TG.on || !im || !im->pixels || !jeu_cible(im->pixels, im->largeur, im->hauteur)) return 0;
+    TG.on = 1; TG.ox = ox; TG.oy = oy; TG.clip0 = clip0;
+    ox = oy = 0; clip0 = gfx_get_clip();
+    return 1;
+}
+static void a_target_end(void) {
+    if (!TG.on) return;
+    jeu_cible_fin();
+    ox = TG.ox; oy = TG.oy; clip0 = TG.clip0; TG.on = 0;
+}
+static int a_bigtext(int x, int y, couleur c, const char *s, int size, int st) { return jeu_texte(ox + x, oy + y, c, s, size, st) - ox; }
+static int a_bigtextw(const char *s, int size, int st) { return jeu_texte_largeur(s, size, st); }
+static int a_bigtexth(int size, int st) { return jeu_texte_hauteur(size, st); }
 static int a_rescount(void) { u32 bl; const u8 *b = cur_res(&bl); return b ? (int)*(const u32 *)(b + 4) : 0; }
 static const char *a_resname(int i) {
     u32 bl; const u8 *b = cur_res(&bl);
@@ -808,6 +848,8 @@ static const FarfaAPI api = {
     a_beep,
     a_osver, a_scrw, a_scrh,
     a_res, a_resimg, a_rescount, a_resname,
+    a_held, a_sload, a_sfree, a_splay, a_sstop, a_svol, a_splaying, a_mplay, a_mstop, a_mvol,
+    a_sprite, a_target, a_target_end, a_bigtext, a_bigtextw, a_bigtexth,
 };
 
 /* ---------- installation ---------- */
@@ -819,6 +861,19 @@ static void close_app_windows(int i) {
 }
 /* ---------- paquets fabriqués par l'Atelier Lua ---------- */
 static int field_ok(const char *v, int size) { return (int)strlen(v) < size; }
+/* version de l'API dont a besoin un programme Lua : 3 s'il emploie le kit jeux, 2 s'il a des
+ * ressources, sinon 1 (il marche alors aussi sur les FarfaOS plus anciens) ; comme sdk/farfapack.py */
+static int has_text(const u8 *c, u32 n, const char *w) {
+    u32 l = strlen(w);
+    for (u32 i = 0; i + l <= n; i++) if (!memcmp(c + i, w, l)) return 1;
+    return 0;
+}
+static u32 lua_api_needed(const u8 *code, u32 n, u32 reslen) {
+    static const char *const v3[] = { "clavier.", "son.charger", "son.depuis_donnees", "son.musique", "son.arreter", "son.volume",
+        "son.en_cours", "dessin.sprite", "grand_texte", ":dessiner(", NULL };
+    for (int k = 0; v3[k]; k++) if (has_text(code, n, v3[k])) return 3;
+    return reslen ? 2 : 1;
+}
 /* paquet de format 2 (programme Lua) ; textes en UTF-8 ; NULL et err rempli si un champ ne va pas */
 u8 *xapp_make_lua_pkg(const struct lua_manifest *m, const u8 *icon, u32 iconlen, const u8 *code, u32 codelen,
                       const u8 *res, u32 reslen, u32 *outn, char *err) {
@@ -854,7 +909,7 @@ u8 *xapp_make_lua_pkg(const struct lua_manifest *m, const u8 *icon, u32 iconlen,
     memset(b, 0, 512);
     struct fhdr *h = (struct fhdr *)b;
     /* API 1 sans ressources : l'application marche aussi sur les FarfaOS plus anciens */
-    memcpy(h->magic, "FAPP", 4); h->format = 2; h->hsize = 512; h->api = reslen ? 2 : 1;
+    memcpy(h->magic, "FAPP", 4); h->format = 2; h->hsize = 512; h->api = lua_api_needed(code, codelen, reslen);
     h->vnum = v[0] * 10000 + v[1] * 100 + v[2];
     strcpy(h->id, id); strcpy(h->name, m->name); strcpy(h->ver, m->version[0] ? m->version : "1.0");
     strcpy(h->author, m->author); strcpy(h->cat, cat); strcpy(h->exts, m->exts); strcpy(h->desc, m->desc);

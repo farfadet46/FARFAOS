@@ -19,7 +19,7 @@ Deux façons d'écrire une application :
 | `exemples/bonjour` | Premier exemple : une fenêtre et un bouton. |
 | `exemples/pense-bete` | Zone de saisie, liste, fichier, menu du clic droit. |
 | `exemples-lua/` | Six programmes Lua : Bonjour, Ardoise, Balles, Horloge, Devine le nombre, Mémo. |
-| `exemples-ressources/attrape-etoiles` | Un petit jeu Lua complet avec ses ressources (images, niveaux). |
+| `exemples-ressources/attrape-etoiles` | Un petit jeu Lua complet : ressources (images, sons, musique, niveaux) et kit jeux. |
 | `icone-lua.png` | Icône des applications Lua qui n'en donnent pas. |
 
 Il faut Linux (ou WSL) avec `gcc`, `binutils` et `python3`. Les applications du dossier
@@ -77,4 +77,27 @@ l'API 2 : FarfaOS v02.039 ou plus récent (un FarfaOS plus ancien refuse de l'in
 message clair). Format du bloc : `FRS1`, nombre n, n entrées { début du nom, début des données,
 taille } (entiers de 32 bits, depuis le début du bloc), noms UTF-8 terminés par 0, données alignées
 sur 4 octets ; sa position et sa taille sont dans l'en-tête (octets 500 à 507).
+
+## Kit jeux (API 3, FarfaOS v02.040)
+
+| Lua | C (`farfa->...`) | Rôle |
+|---|---|---|
+| `clavier.enfoncee("gauche", "q")` | `touche_enfoncee(TOUCHE_GAUCHE)` | touche maintenue (à lire dans `animer`) ; aussi `' '`, lettres, `TOUCHE_MAJ/CTRL/ALT` |
+| `son.charger("sons/saut.wav")`, `s:jouer(vol, boucle)` | `son_charger`, `son_jouer` | bruitages WAV ou MP3, 12 voix mélangées, volume 0 à 100 |
+| `son.arreter([voix])`, `son.volume(voix, v)` | `son_arreter`, `son_volume`, `son_en_cours` | contrôle des voix |
+| `son.musique("musique.mp3", boucle, vol)` | `musique_jouer`, `musique_arreter`, `musique_volume` | musique lue au fil de l'eau, en boucle |
+| `dessin.sprite(img, x, y, { partie, echelle, angle, miroir, lisse, opacite })` | `sprite(im, sx, sy, sl, sh, cx, cy, l, h, angle, drapeaux, opacite)` | planche de sprites, zoom, rotation, miroir |
+| `img:dessiner(function() ... end)` | `dessiner_dans(im)` ... `dessiner_dans_fin()` | dessiner dans une image (décor préparé une fois) |
+| `dessin.grand_texte(x, y, t, taille, c, "serif gras")` | `grand_texte(x, y, c, t, taille, TEXTE_SERIF \| TEXTE_GRAS)` | texte TrueType de 6 à 200 pixels (accents compris) |
+
+- Les sons et la musique s'arrêtent tout seuls quand l'application se ferme. Sans carte son, les
+  fonctions marchent quand même (en silence) : le jeu n'a rien à prévoir.
+- `touche_enfoncee` répond 0 quand la fenêtre de l'application n'est pas au premier plan.
+- Pour un jeu fluide : `temps.rapide(true)` (`animation_rapide(1)` en C) et calculer les
+  déplacements avec le temps écoulé (voir l'exemple).
+- La musique du Lecteur multimédia et les sons d'un jeu ne se mélangent pas : évitez de les jouer
+  en même temps.
+- Un programme Lua qui emploie ces fonctions demande l'API 3 : l'Atelier et `farfapack.py` le
+  détectent. En C, ajoutez `api = 3` dans `application.txt` : un FarfaOS trop ancien refuse alors
+  proprement l'application au lieu de planter.
 

@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v02.039 (15/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.040 (15/12/2026)
 
 Un projet de **farfadet**.
 
@@ -11,7 +11,7 @@ La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), a
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
-La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans ; la v02.039 permet de ranger des **ressources** (images, sons, niveaux) dans les applications.
+La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans ; la v02.039 permet de ranger des **ressources** (images, sons, niveaux) dans les applications ; la v02.040 ajoute le **kit jeux** (touches maintenues, sons et musique mélangés, sprites, grand texte).
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -183,6 +183,7 @@ Menu Démarrer > Système > **Atelier Lua** (ou double-clic sur un fichier `.lua
 - **Propriétés** : nom, identifiant, version, auteur, description, catégorie du menu Démarrer, icône (PNG ou JPEG) et types de fichiers ouverts. Elles sont rangées au début du programme, en commentaires : `-- @nom: Mon jeu`, `-- @id: mon-jeu`, `-- @version: 1.0`… On peut aussi les écrire à la main.
 - **Créer l'application** (Ctrl+B) : vérifie le programme, puis enregistre `identifiant.fapp` (Documents par défaut). Ce fichier se partage comme n'importe quel fichier (clé USB, courrier, site web) et **s'installe d'un double-clic sur n'importe quel FarfaOS v02.035 ou plus récent** ; l'Atelier propose aussi de l'installer tout de suite. Les versions plus anciennes de FarfaOS répondent « Format d'application inconnu ».
 - **Ressources** (Programme > *Dossier des ressources*) : l'Atelier crée un dossier à côté du programme (ligne `-- @ressources: dossier`) et l'ouvre dans l'Explorateur ; tout ce qu'on y copie (images, sons, niveaux, sous-dossiers compris) est rangé dans l'application. Le programme les lit avec `ressource.image("images/heros.png")`, `ressource.lire("niveaux.txt")`, `ressource.existe`, `ressource.liste`. Exemple complet : **Documents > Exemples > Attrape les étoiles** (un petit jeu, son dossier de ressources et le `.fapp` prêt à installer).
+- **Kit jeux** : `clavier.enfoncee("gauche")` (touche maintenue), `son.charger("sons/saut.wav")` puis `s:jouer()` (WAV ou MP3, 12 sons mélangés), `son.musique("musique.mp3")` (en boucle), `dessin.sprite(img, x, y, { angle, echelle, miroir, partie, lisse })`, `img:dessiner(function() ... end)` (dessin dans une image), `dessin.grand_texte(x, y, texte, 48, couleur, "serif gras")` (polices TrueType de 6 à 200 pixels). Le jeu d'exemple *Attrape les étoiles* les emploie tous. Les sons s'arrêtent à la fermeture de l'application ; la musique du Lecteur multimédia et les sons d'un jeu ne se mélangent pas.
 - **Exemples** (menu Exemples) : Bonjour (champ de saisie et bouton), Ardoise (dessin à la souris), Balles rebondissantes (animation), Horloge à aiguilles, Devine le nombre (boîtes de dialogue, menus, record), Mémo (liste gardée dans un fichier). **Aide** (F1) : toutes les fonctions, sur une page.
 - Ce que voit un programme Lua : `fenetre`, `dessin`, `champ`, `image`, `fichier`, `reglage`, `temps`, `son`, `presse_papiers`, `systeme`, `theme()`, `rvb()`, `message`, `saisie`, `choisir_fichier`, `notification`, et les bibliothèques standard de Lua `math`, `string`, `table`, `utf8`, `coroutine` (pas `io` ni `os` : les fichiers passent par `fichier`). Chaque programme a sa propre mémoire (64 Mo au plus).
 - Les accents s'affichent ; les autres symboles (π, emoji…) deviennent « ? » (polices Latin-1).
@@ -384,6 +385,7 @@ Les paquets de **format 2** contiennent un programme Lua (texte UTF-8) au lieu d
 | `sdk/` | SDK : `farfa.h` (API), `farfa_rt.c`, `construire.sh`, `farfapack.py`, exemples en C, exemples Lua (`exemples-lua/`), jeu d'exemple avec ressources (`exemples-ressources/`, images dessinées par `tools/fabrique-jeu-exemple.py`). |
 | `applications/` | Applications intégrées (Calculatrice, Horloge, Démineur, 2048, Serpent) écrites avec le SDK, leurs paquets et le catalogue en ligne. |
 | `hda.c` | Carte son HD Audio ; sons d'interface (petit synthétiseur). |
+| `mod_jeu.c`, `jeu.h` | Kit jeux des applications : mélangeur de sons (12 voix + musique MP3/WAV), sprites, dessin dans une image, grand texte TrueType. |
 | `mod_pdf.c` | Lecteur PDF : fenêtre, défilement, zoom, recherche, copie du texte. |
 | `mod_pdfdoc.c`, `mod_pdffont.c`, `mod_pdfrender.c`, `pdf.h` | Lecture des PDF (objets, tables xref, filtres, chiffrement), polices (TrueType, CFF, Type 1, Type 3, encodages, ToUnicode) et dessin des pages (tracés lissés, couleurs, dégradés, images, texte). |
 | `mod_pdftab.c`, `ext_stbtt.c`, `lib/fonts/` | Tables d'encodage (`tools/genpdftables.py`), contours des glyphes (stb_truetype), polices de remplacement Liberation (`tools/subsetfonts.py`, rangées par `tools/genpdfdata.py`). |

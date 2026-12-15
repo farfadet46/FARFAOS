@@ -28,6 +28,7 @@ static const u8 km_altgr[0x60] = {
 static struct key_event q[KQ];
 static volatile int qh, qt;
 static u8 shift_l, shift_r, ctrl, alt, altgr, caps, numlock = 1, e0, dead, winkey, win_used;
+static u8 held[256];                    /* touches enfoncées : scancode (jeu 1), + 0x80 si préfixe E0 */
 
 static void push(u16 code, u8 ch) {
     int n = (qh + 1) % KQ;
@@ -59,6 +60,7 @@ void kbd_scancode(u8 s) {                       /* aussi appelé par le clavier 
     int up = s & 0x80;
     u8 k = s & 0x7F;
     int ext = e0; e0 = 0;
+    held[k | (ext ? 0x80 : 0)] = !up;              /* état des touches : jeux (kbd_held) */
     switch (k) {
     case 0x2A: if (!ext) shift_l = !up; return;
     case 0x36: shift_r = !up; return;
@@ -135,3 +137,34 @@ int kbd_get(struct key_event *e) {
 }
 int kbd_shift_held(void) { return shift_l | shift_r; }
 int kbd_mods(void) { return ((shift_l | shift_r) ? MOD_SHIFT : 0) | (ctrl ? MOD_CTRL : 0) | (alt ? MOD_ALT : 0) | (altgr ? MOD_ALTGR : 0); }
+
+/* Touche maintenue enfoncée ? code : K_HAUT..., caractère de la touche (disposition AZERTY, minuscule),
+ * ou 0x200 Maj, 0x201 Ctrl, 0x202 Alt. Les flèches et Origine/Fin du pavé numérique comptent aussi. */
+int kbd_held(int code) {
+    switch (code) {
+    case K_UP: return held[0xC8] || held[0x48];
+    case K_DOWN: return held[0xD0] || held[0x50];
+    case K_LEFT: return held[0xCB] || held[0x4B];
+    case K_RIGHT: return held[0xCD] || held[0x4D];
+    case K_HOME: return held[0xC7] || held[0x47];
+    case K_END: return held[0xCF] || held[0x4F];
+    case K_PGUP: return held[0xC9] || held[0x49];
+    case K_PGDN: return held[0xD1] || held[0x51];
+    case K_INS: return held[0xD2];
+    case K_DEL: return held[0xD3];
+    case K_ENTER: return held[0x1C] || held[0x9C];
+    case 0x200: return held[0x2A] || held[0x36];
+    case 0x201: return held[0x1D] || held[0x9D];
+    case 0x202: return held[0x38] || held[0xB8];
+    }
+    if (code >= K_F1 && code <= K_F10) return held[0x3B + code - K_F1];
+    if (code == K_F11) return held[0x57];
+    if (code == K_F12) return held[0x58];
+    if (code <= 0 || code > 255) return 0;
+    if (code >= 'A' && code <= 'Z') code += 32;
+    for (int k = 1; k < 0x47; k++)                  /* rangées principales (pas le pavé numérique) */
+        if (km_norm[k] == code || km_shift[k] == code) return held[k];
+    return 0;
+}
+void kbd_release_all(void) { for (int i = 0; i < 256; i++) held[i] = 0; }
+

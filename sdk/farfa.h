@@ -15,7 +15,7 @@
 #ifndef FARFA_H
 #define FARFA_H
 
-#define FARFA_API_VERSION 2                   /* 2 : ressources dans le paquet (FarfaOS v02.039) */
+#define FARFA_API_VERSION 3                   /* 2 : ressources (v02.039) ; 3 : kit jeux (v02.040) */
 
 typedef unsigned int couleur;                 /* 0xAARRGGBB */
 #define RVB(r, v, b)      (0xFF000000u | ((unsigned)(r) << 16) | ((unsigned)(v) << 8) | (unsigned)(b))
@@ -41,6 +41,8 @@ enum {
     TOUCHE_F1, TOUCHE_F2, TOUCHE_F3, TOUCHE_F4, TOUCHE_F5, TOUCHE_F6, TOUCHE_F7, TOUCHE_F8,
     TOUCHE_F9, TOUCHE_F10, TOUCHE_F11, TOUCHE_F12
 };
+/* touches pour touche_enfoncee() (en plus des TOUCHE_..., de ' ' et des lettres) */
+enum { TOUCHE_MAJ = 0x200, TOUCHE_CTRL, TOUCHE_ALT };
 #define MOD_MAJ   1
 #define MOD_CTRL  2
 #define MOD_ALT   4
@@ -214,7 +216,46 @@ typedef struct farfa_api {
     Image *(*ressource_image)(const char *nom);               /* PNG, JPEG, GIF, BMP ; à libérer (image_liberer) */
     int (*ressource_nombre)(void);
     const char *(*ressource_nom)(int i);                      /* 0 <= i < ressource_nombre() */
+
+    /* ---------- API 3 (FarfaOS v02.040) : kit jeux ---------- */
+    /* clavier : la touche est-elle maintenue enfoncée ? (0 si la fenêtre de l'application n'est pas
+     * au premier plan). code : TOUCHE_HAUT..., ' ', une lettre ('z' : touche Z de l'AZERTY),
+     * TOUCHE_MAJ, TOUCHE_CTRL, TOUCHE_ALT. À lire dans animer() pour déplacer un personnage. */
+    int (*touche_enfoncee)(int code);
+    /* sons : WAV (PCM 8, 16, 24 bits ou flottant) ou MP3, décodés au chargement ; jusqu'à 12 en même
+     * temps, mélangés. Volume 0 à 100. Les sons s'arrêtent à la fermeture de l'application. */
+    int (*son_charger)(const void *donnees, int taille);      /* -> numéro du son (> 0), 0 si illisible */
+    void (*son_liberer)(int son);
+    int (*son_jouer)(int son, int volume, int boucle);        /* -> numéro de voix (> 0), 0 si impossible */
+    void (*son_arreter)(int voix);                            /* 0 : toutes les voix de l'application */
+    void (*son_volume)(int voix, int volume);
+    int (*son_en_cours)(int voix);
+    /* musique : MP3 ou WAV lu au fil de l'eau (les données doivent rester valables : une ressource) */
+    int (*musique_jouer)(const void *donnees, int taille, int boucle, int volume);  /* 0 si illisible */
+    void (*musique_arreter)(void);
+    void (*musique_volume)(int volume);
+    /* sprite : partie (sx, sy, sl, sh) d'une image (sl = 0 : toute l'image), dessinée centrée sur
+     * (cx, cy), en largeur x hauteur pixels, tournée de angle degrés (sens des aiguilles d'une montre) */
+    void (*sprite)(const Image *im, int sx, int sy, int sl, int sh, float cx, float cy,
+                   float largeur, float hauteur, float angle, int drapeaux, int opacite);
+    /* dessiner dans une image (décor préparé une fois, carte d'un niveau...) : entre ces deux appels,
+     * les fonctions de dessin écrivent dans l'image ((0, 0) = son coin). Les pixels touchés deviennent
+     * opaques ; les autres gardent leur transparence. */
+    int (*dessiner_dans)(Image *im);
+    void (*dessiner_dans_fin)(void);
+    /* grand texte : polices TrueType (Liberation) de 6 à 200 pixels ; style TEXTE_SANS, TEXTE_SERIF
+     * ou TEXTE_MONO, + TEXTE_GRAS ; y = haut du texte ; renvoie x après le texte */
+    int (*grand_texte)(int x, int y, couleur c, const char *s, int taille, int style);
+    int (*grand_texte_largeur)(const char *s, int taille, int style);
+    int (*grand_texte_hauteur)(int taille, int style);
 } FarfaAPI;
+#define SPRITE_MIROIR_H 1                     /* drapeaux de sprite() */
+#define SPRITE_MIROIR_V 2
+#define SPRITE_LISSE    4                     /* agrandissement lissé (sinon : gros pixels nets) */
+#define TEXTE_SANS  0
+#define TEXTE_SERIF 1
+#define TEXTE_MONO  2
+#define TEXTE_GRAS  4
 
 /* Fourni par farfa_rt.c : la table donnée par FarfaOS */
 extern const FarfaAPI *farfa;

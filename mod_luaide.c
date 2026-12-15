@@ -91,7 +91,7 @@ static void l1_to_utf8z(const char *s, char *o, int max) {
 /* ---------- lignes et coloration ---------- */
 static const char *const kws[] = { "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
     "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", NULL };
-static const char *const libs[] = { "fenetre", "dessin", "fichier", "champ", "image", "temps", "son", "presse_papiers", "reglage", "ressource",
+static const char *const libs[] = { "fenetre", "dessin", "fichier", "champ", "image", "temps", "son", "presse_papiers", "reglage", "ressource", "clavier",
     "systeme", "theme", "rvb", "message", "saisie", "choisir_fichier", "notification", "nouveau_lancement", "print", "math",
     "string", "table", "utf8", "coroutine", "pairs", "ipairs", "tostring", "tonumber", "type", "pcall", "xpcall", "error",
     "select", "assert", "setmetatable", "getmetatable", "rawget", "rawset", "rawequal", "rawlen", "next", "load",
@@ -945,6 +945,14 @@ static const char *const help[] = {
     ">ressource.image(nom) -> image   ressource.lire(nom) -> texte (ou donn\xc3\xa9""es)   ressource.existe(nom)",
     ">ressource.taille(nom)   ressource.liste(\"images/\") -> { \"images/a.png\", ... }",
     "Exemple complet : Documents > Exemples > Attrape les \xc3\xa9toiles (ouvrez attrape-etoiles.lua).",
+    "#Kit jeux",
+    ">clavier.enfoncee(\"gauche\", \"q\") -> vrai si l'une est maintenue (dans f:animer) ; aussi \"espace\", \"maj\", \"ctrl\"",
+    ">local s = son.charger(\"sons/saut.wav\")  s:jouer(volume, boucle) -> voix  son.arreter([voix])  son.volume(voix, v)",
+    ">son.musique(\"musique.mp3\", boucle, volume)  son.arreter_musique()  son.volume_musique(v)   -- WAV ou MP3",
+    ">dessin.sprite(img, x, y, { partie = { x, y, l, h }, echelle = 2, angle = 45, miroir = \"h\", lisse = true, opacite = 200 })",
+    ">img:dessiner(function() dessin.rect(...) end)   -- dessiner dans une image (d\xc3\xa9""cor pr\xc3\xa9par\xc3\xa9 une fois)",
+    ">dessin.grand_texte(x, y, texte, taille, c, \"serif gras\") -> x   dessin.grand_texte_centre(x, y, l, texte, taille, c, style)",
+    "Styles : \"sans\", \"serif\", \"mono\", avec \" gras\" ; tailles 6 \xc3\xa0 200. Jusqu'\xc3\xa0 12 sons en m\xc3\xaame temps, plus la musique.",
     "#Bo\xc3\xaetes de dialogue (la r\xc3\xa9ponse arrive dans une fonction)",
     ">f:message(titre, texte, \"oui_non\", function(r) ... end)   -- r : \"oui\", \"non\", \"annuler\"",
     ">f:saisie(titre, invite, defaut, function(texte) ... end)   -- texte nil si Annuler",

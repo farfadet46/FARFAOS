@@ -564,6 +564,8 @@ static void *sub_font(int k) {
     return subtt[k];
 }
 
+void *pdf_sub_font(int k) { return sub_font(k); }   /* aussi pour le grand texte des applications */
+
 /* ---------- CMap (ToUnicode et codages des polices composites) ---------- */
 static u32 strval(pobj *o, int *nb) { u32 v = 0; for (int k = 0; k < o->n && k < 4; k++) v = v << 8 | (u8)o->u.s[k]; if (nb) *nb = o->n; return v; }
 static u32 utf16v(pobj *o) {

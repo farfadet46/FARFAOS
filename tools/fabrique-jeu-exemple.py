@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""fabrique-jeu-exemple.py - images du jeu d'exemple « Attrape les étoiles » (sdk/exemples-ressources).
+"""fabrique-jeu-exemple.py - images et sons du jeu d'exemple « Attrape les étoiles » (sdk/exemples-ressources).
 
     python3 tools/fabrique-jeu-exemple.py
 
-Dessine les ressources (PNG avec transparence) dans
-sdk/exemples-ressources/attrape-etoiles/ressources/images/. Il faut cairocffi et Pillow.
-Les images sont dessinées ici, pas copiées : elles sont libres comme le reste de FarfaOS.
+Dessine les images (PNG avec transparence) dans .../ressources/images/ et synthétise les sons
+(WAV) et la musique (MP3, il faut ffmpeg avec libmp3lame) dans .../ressources/sons/.
+Il faut cairocffi. Images et sons sont fabriqués ici, pas copiés : ils sont libres comme FarfaOS.
 """
 import math, os, random
 import cairocffi as cairo
@@ -159,3 +159,90 @@ rocher()
 farfadet()
 coeur()
 print('images écrites dans', os.path.normpath(SORTIE))
+
+
+# ---------------------------------------------------------------- sons
+import struct, subprocess, tempfile, wave
+SONS = os.path.join(SORTIE, '..', 'sons')
+os.makedirs(SONS, exist_ok=True)
+SR = 22050
+
+
+def note(f, d, amp=0.5, decay=6.0, harm=(1.0, 0.25, 0.1)):
+    n = int(SR * d)
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = min(1.0, t * 300) * math.exp(-decay * t)
+        v = sum(a * math.sin(2 * math.pi * f * (k + 1) * t) for k, a in enumerate(harm))
+        out.append(v * env * amp)
+    return out
+
+
+def mix(*pistes):
+    n = max(len(p) + o for p, o in pistes)
+    r = [0.0] * n
+    for p, o in pistes:
+        for i, v in enumerate(p):
+            r[i + o] += v
+    return r
+
+
+def ecrire_wav(nom, data, sr=SR):
+    with wave.open(os.path.join(SONS, nom), 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(b''.join(struct.pack('<h', max(-32767, min(32767, int(v * 32767)))) for v in data))
+
+
+def ms(t):
+    return int(SR * t)
+
+
+ecrire_wav('attrape.wav', mix((note(1046.5, 0.25, 0.35, 14), 0), (note(1568, 0.3, 0.3, 12), ms(0.05))))
+ecrire_wav('bonus.wav', mix(*[(note(f, 0.35, 0.28, 9), ms(i * 0.06)) for i, f in enumerate((1046.5, 1318.5, 1568, 2093))]))
+rnd = random.Random(5)
+bruit, b = [], 0.0
+for i in range(ms(0.35)):                           # choc : bruit filtré + note grave qui descend
+    b = b * 0.85 + rnd.uniform(-1, 1) * 0.15
+    t = i / SR
+    bruit.append((b * 2.2 + 0.6 * math.sin(2 * math.pi * (110 - 140 * t) * t)) * math.exp(-9 * t) * 0.8)
+ecrire_wav('choc.wav', bruit)
+ecrire_wav('niveau.wav', mix(*[(note(f, 0.5, 0.25, 5), ms(i * 0.11)) for i, f in enumerate((523.3, 659.3, 784, 1046.5))]))
+ecrire_wav('perdu.wav', mix(*[(note(f, 0.6, 0.28, 4, (1, 0.4, 0.2)), ms(i * 0.18)) for i, f in enumerate((587.3, 523.3, 440, 349.2))]))
+
+# musique : 16 mesures douces en boucle (basse, accords arpégés, mélodie), 96 battements par minute
+bpm, mes = 96, 8
+temps = 60 / bpm
+accords = [(261.6, 329.6, 392.0), (220.0, 261.6, 329.6), (174.6, 220.0, 261.6), (196.0, 246.9, 293.7)]
+melodie = [784, 659, 698, 784, 880, 784, 659, 587, 659, 523, 587, 659, 698, 659, 587, 494]
+duree = mes * 4 * temps
+N = int(SR * duree)
+musique = [0.0] * (N + SR)
+def ajoute(p, o):
+    for i, v in enumerate(p):
+        if o + i < len(musique):
+            musique[o + i] += v
+for m in range(mes):
+    a = accords[m % 4]
+    t0 = m * 4 * temps
+    ajoute(note(a[0] / 2, 4 * temps, 0.22, 1.2, (1, 0.3, 0.05)), int(t0 * SR))
+    for k in range(8):                              # arpège en croches
+        ajoute(note(a[k % 3] * (2 if k >= 3 else 1), temps * 0.9, 0.09, 3.5), int((t0 + k * temps / 2) * SR))
+    for k in range(2):                              # mélodie en blanches
+        f = melodie[(m * 2 + k) % len(melodie)]
+        ajoute(note(f, 2 * temps, 0.11, 1.6, (1, 0.15, 0.05)), int((t0 + k * 2 * temps) * SR))
+queue = musique[N:]                                 # la fin déborde sur le début : boucle sans coupure
+musique = musique[:N]
+for i, v in enumerate(queue):
+    musique[i] += v
+pic = max(abs(v) for v in musique)
+musique = [v / pic * 0.7 for v in musique]
+tmp = os.path.join(tempfile.mkdtemp(), 'm.wav')
+with wave.open(tmp, 'wb') as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+    w.writeframes(b''.join(struct.pack('<h', int(v * 32767)) for v in musique))
+subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', tmp, '-ac', '1', '-ar', '22050', '-c:a', 'libmp3lame',
+                '-b:a', '64k', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact',
+                os.path.join(SONS, 'musique.mp3')], check=True)
+print('sons écrits dans', os.path.normpath(SONS))
+

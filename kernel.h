@@ -113,6 +113,8 @@ enum {
 struct key_event { u16 code; u8 ch; u8 mods; };
 void kbd_init(void);
 int kbd_get(struct key_event *e);   /* 1 si une touche est disponible */
+int kbd_held(int code);              /* touche maintenue enfoncée (jeux) */
+void kbd_release_all(void);
 
 /* ---------- souris (mouse.c) ---------- */
 struct mouse_state { s32 dx, dy, wheel; u8 buttons; u8 changed; };

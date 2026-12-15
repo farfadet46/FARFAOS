@@ -13,10 +13,11 @@ APP=${1:?usage : construire.sh dossier_de_l_application}
 APP=$(cd "$APP" && pwd)
 [ -f "$APP/application.txt" ] || { echo "il manque $APP/application.txt" >&2; exit 1; }
 ID=$(sed -n 's/^[[:space:]]*id[[:space:]]*=[[:space:]]*//p' "$APP/application.txt" | head -1 | tr -d '\r ')
+API=$(sed -n 's/^[[:space:]]*api[[:space:]]*=[[:space:]]*//p' "$APP/application.txt" | head -1 | tr -d '\r ')
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 CFLAGS="-m32 -march=i686 -O2 -ffreestanding -fPIE -fno-stack-protector -fno-asynchronous-unwind-tables \
- -fno-tree-loop-distribute-patterns -fno-math-errno -mno-sse -mno-sse2 -mno-mmx -nostdlib -Wall -I$SDK"
+ -fno-tree-loop-distribute-patterns -fno-math-errno -mno-sse -mno-sse2 -mno-mmx -nostdlib -Wall -I$SDK -DFARFA_API_MIN=${API:-1}"
 OBJS=""
 for f in "$APP"/*.c "$SDK/farfa_rt.c"; do
     o="$OUT/$(basename "${f%.c}")-$(echo "$f" | cksum | cut -d' ' -f1).o"

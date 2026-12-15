@@ -21,6 +21,7 @@ application.txt contient des lignes « cle = valeur » :
     description = Une phrase qui dit à quoi elle sert.
     icone       = icone.png         (facultatif : image PNG, carrée de préférence, 32x32 ou plus)
     extensions  = txt,md            (facultatif : fichiers que l'application sait ouvrir)
+    api         = 3                 (facultatif : version de l'API demandée ; 3 pour le kit jeux)
     ressources  = ressources        (facultatif : dossier dont les fichiers sont rangés dans le paquet ;
                                      l'application les lit avec farfa->ressource("images/heros.png", &n))
 
@@ -28,12 +29,15 @@ Format du paquet : en-tête de 512 octets, puis l'icône (PNG) et le programme (
 « position-independent », relogé par FarfaOS au chargement), puis les ressources éventuelles :
     "FRS1", nombre n, n entrées { début du nom, début des données, taille } (u32, depuis le
     début du bloc), noms UTF-8 terminés par 0, données alignées sur 4 octets.
-Un paquet qui a des ressources demande l'API 2 (FarfaOS v02.039 ou plus récent).
+Un paquet qui a des ressources demande l'API 2 (FarfaOS v02.039 ou plus récent) ; un programme Lua
+qui emploie le kit jeux (clavier, sons, sprites, grand texte...) demande l'API 3 (v02.040).
 """
 import os, struct, sys, zlib
 
 API_VERSION = 1
 PKG_MAX = 32 << 20
+KIT_JEUX = [w.encode() for w in ('clavier.', 'son.charger', 'son.depuis_donnees', 'son.musique', 'son.arreter',
+                                 'son.volume', 'son.en_cours', 'dessin.sprite', 'grand_texte', ':dessiner(')]
 RES_MAX = 4096
 CATEGORIES = ('bureautique', 'multimedia', 'internet', 'jeux', 'systeme')
 
@@ -218,7 +222,17 @@ def main():
         erreur(f'le paquet dépasse {PKG_MAX >> 20} Mo')
     h = bytearray(512)
     h[0:4] = b'FAPP'
-    struct.pack_into('<HHII', h, 4, 2 if lua else 1, 512, 2 if ress else API_VERSION, numero(m['version']))
+    api = 2 if ress else API_VERSION
+    if m.get('api'):                                 # application.txt : « api = 3 » (kit jeux)
+        try:
+            api = max(api, int(m['api']))
+        except ValueError:
+            erreur('« api » doit être un nombre (1, 2 ou 3)')
+        if not 1 <= api <= 3:
+            erreur('« api » : 1, 2 ou 3')
+    if lua and any(w in code for w in KIT_JEUX):    # le kit jeux demande l'API 3 (FarfaOS v02.040)
+        api = 3
+    struct.pack_into('<HHII', h, 4, 2 if lua else 1, 512, api, numero(m['version']))
     h[16:48] = champ(ident, 32, 'id')
     h[48:96] = champ(m['nom'], 48, 'nom')
     h[96:112] = champ(m['version'], 16, 'version')

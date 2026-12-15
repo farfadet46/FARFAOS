@@ -79,3 +79,13 @@ int pdf_tt_shape(void *p, int gid, struct pvtx **out) {
     return k;
 }
 void pdf_tt_close(void *f) { kfree(f); }
+
+/* rendu en niveaux de gris (grand texte des applications, mod_jeu.c) */
+float tt_scale(void *f, float px) { return stbtt_ScaleForPixelHeight(f, px); }
+void tt_vmetrics(void *f, int *asc, int *desc) { int g; stbtt_GetFontVMetrics(f, asc, desc, &g); }
+unsigned char *tt_bitmap(void *f, int gid, float scale, int *w, int *h, int *xo, int *yo) {
+    *w = *h = *xo = *yo = 0;
+    if (gid <= 0) return 0;
+    return stbtt_GetGlyphBitmap(f, scale, scale, gid, w, h, xo, yo);
+}
+

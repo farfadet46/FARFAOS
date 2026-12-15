@@ -216,6 +216,7 @@ static int format(void) {
     if (!disk_write(FS_SB, 1, blk)) return 0;
     fs_ok = 1;
     user_dirs_init();
+    samples_install();                               /* fichiers d'exemple (samples.c) */
     int b = fs_find(FS_ROOT, "Bureau");
     if (b >= 0) {
         const char *txt =

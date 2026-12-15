@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v02.035 (12/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.036 (15/12/2026)
 
 Un projet de **farfadet**.
 
@@ -11,6 +11,7 @@ La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), a
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
+La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB**.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -18,7 +19,9 @@ L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres e
 
 1. Branchez une clé USB. **Toutes ses données seront effacées.**
 2. Écrivez l'image `farfaos.img` sur la clé avec **Rufus** (mode « Image DD ») ou **balenaEtcher**.
-   Sous Linux, vous pouvez aussi utiliser : `sudo dd if=farfaos.img of=/dev/sdX bs=4M conv=fsync`.
+   Sous Linux, le plus simple est le script fourni : `./creer-cle-usb.sh farfaos.img`. Il ne propose que les clés USB et disques amovibles, refuse le disque du système, demande de taper `EFFACER`, écrit l'image puis la relit pour vérifier.
+   À la main : `sudo dd if=farfaos.img of=/dev/sdX bs=4M conv=fsync`.
+   Le guide pas à pas pour Linux, Windows et macOS est dans `docs/CREER-UNE-CLE-USB.txt`.
 3. Dans les réglages du PC (UEFI ou BIOS), réglez **Secure Boot sur désactivé** : le chargeur de FarfaOS n'est pas signé par Microsoft.
    La même clé démarre **en UEFI** (PC récents) **et en Legacy / CSM** (PC anciens) : rien d'autre à choisir.
 4. Au démarrage, ouvrez le menu de démarrage (selon le PC : F12, F11, F10, F9, F8 ou Échap) et choisissez la clé (parfois affichée « UEFI : nom de la clé »).
@@ -135,8 +138,27 @@ Un double-clic sur un fichier dans l'Explorateur (ou sur le Bureau) l'ouvre dans
 - **Vidéos des téléphones (MP4)** : FarfaOS ne sait pas lire le H.264 (trop lourd pour lui). Convertissez-les sur un autre ordinateur avec ffmpeg :
   `ffmpeg -i video.mp4 -c:v mpeg1video -q:v 4 -vf scale=640:-2 -c:a mp2 -b:a 192k video.mpg`
 - **Le son** : FarfaOS gère les cartes son **HD Audio** (presque tous les PC depuis 2006). Il cherche les sorties du codec (haut-parleurs, casque, sortie ligne) et les active toutes. La commande `son` du Terminal indique la carte et ce qui a été trouvé. Sans carte son reconnue, la lecture se fait en silence.
-- **Sons d’interface** : Paramètres > Sons permet de les activer/désactiver et de choisir un style. On peut associer séparément un WAV à l’ouverture d’une fenêtre, aux notifications et aux boîtes de dialogue. Choisir un fichier WAV ou supprimer l’association rétablit le son système. Les fichiers personnalisés doivent être en PCM 8 ou 16 bits, mono ou stéréo, à 4–96 kHz, et faire au plus 256 Ko. Les sons d’interface ne coupent pas une musique déjà en cours.
+- **Sons d’interface** : de petites notes de clochette synthétisées par FarfaOS (ouverture de fenêtre, notification, erreur, et un accord à l'ouverture de la session). Paramètres > Sons permet de les activer/désactiver et de choisir un style (« Doux » : timbre rond ; « Vif » : plus brillant) ; le bouton Écouter fait entendre la notification. On peut associer séparément un WAV à l’ouverture d’une fenêtre, aux notifications et aux boîtes de dialogue. Choisir un fichier WAV ou supprimer l’association rétablit le son système. Les fichiers personnalisés doivent être en PCM 8 ou 16 bits, mono ou stéréo, à 4–96 kHz, et faire au plus 256 Ko. Les sons d’interface ne coupent pas une musique déjà en cours.
 - Les fichiers sont chargés entièrement en mémoire : 256 Mo au plus.
+
+## Le Lecteur PDF
+
+Double-clic sur un fichier `.pdf` (ou menu Démarrer > Bureautique > **Lecteur PDF**). Les pages défilent à la suite.
+
+- **Affichage** : « Largeur » (la page remplit la fenêtre), « Page entière », zoom avec + et - ou Ctrl + molette (10 à 500 %), « Tourner » (par quart de tour). Glisser avec la souris pour se déplacer.
+- **Pages** : < et >, PgPréc / PgSuiv, Début / Fin, Ctrl+G pour aller à une page.
+- **Texte** : Édition > Copier le texte de la page (Ctrl+C) ; Rechercher (Ctrl+F, puis F3 pour l'occurrence suivante), sans tenir compte des accents ni des majuscules.
+- **Ce qui est lu** : texte (polices TrueType, OpenType/CFF, Type 1 et Type 3 incluses dans le fichier ; les polices non incluses sont remplacées par Liberation Sans, Serif ou Mono), tracés, dégradés, transparence des images, images JPEG et compressées, fichiers compressés (« object streams ») et documents **chiffrés sans mot de passe d'ouverture** (RC4, AES-128).
+- **Ce qui n'est pas lu** : documents protégés par un mot de passe d'ouverture ou chiffrés en AES-256 (un message l'indique), formulaires et annotations, images JBIG2 et JPEG 2000 (un cadre gris les remplace), motifs répétés (remplis en gris). Le texte copié est limité aux caractères Latin-1.
+
+## Les fichiers d'exemple
+
+Au premier démarrage (quand FarfaOS crée son disque), il range quelques fichiers pour essayer les applications :
+- **Images** : Fractale, Coucher de soleil, Hexagones (JPEG) ;
+- **Musique** : Au clair de la lune (MP3, joué par un petit synthétiseur) ;
+- **Documents/Exemples** : « Bienvenue dans FarfaOS.pdf », « Créer une application.pdf » (le tutoriel du SDK), une recette (texte), une page web, et les programmes de l'Atelier Lua (dossier « Programmes Lua »).
+
+Le dossier Vidéos reste vide : mettez-y vos fichiers `.mpg`. Les exemples peuvent être supprimés ; ils ne reviennent pas (sauf si le disque est recréé). Pour changer les exemples d'une image que vous construisez, modifiez le dossier `exemples/` des sources (refait par `tools/fabrique-exemples.py`).
 
 ## Les applications installables
 
@@ -356,11 +378,16 @@ Les paquets de **format 2** contiennent un programme Lua (texte UTF-8) au lieu d
 | `ext_lua.c`, `lib/lua/` | Interpréteur Lua 5.4.7 (Lua.org, PUC-Rio, licence MIT) et la bibliothèque C minimale qu'il lui faut. |
 | `sdk/` | SDK : `farfa.h` (API), `farfa_rt.c`, `construire.sh`, `farfapack.py`, exemples en C, exemples Lua (`exemples-lua/`). |
 | `applications/` | Applications intégrées (Calculatrice, Horloge, Démineur, 2048, Serpent) écrites avec le SDK, leurs paquets et le catalogue en ligne. |
-| `hda.c` | Carte son HD Audio. |
+| `hda.c` | Carte son HD Audio ; sons d'interface (petit synthétiseur). |
+| `mod_pdf.c` | Lecteur PDF : fenêtre, défilement, zoom, recherche, copie du texte. |
+| `mod_pdfdoc.c`, `mod_pdffont.c`, `mod_pdfrender.c`, `pdf.h` | Lecture des PDF (objets, tables xref, filtres, chiffrement), polices (TrueType, CFF, Type 1, Type 3, encodages, ToUnicode) et dessin des pages (tracés lissés, couleurs, dégradés, images, texte). |
+| `mod_pdftab.c`, `ext_stbtt.c`, `lib/fonts/` | Tables d'encodage (`tools/genpdftables.py`), contours des glyphes (stb_truetype), polices de remplacement Liberation (`tools/subsetfonts.py`, rangées par `tools/genpdfdata.py`). |
+| `samples.c`, `exemples/` | Copie des fichiers d'exemple au premier démarrage (`tools/genexemples.py` les range dans la partition EFI ; `tools/fabrique-exemples.py` les fabrique). |
+| `creer-cle-usb.sh`, `docs/CREER-UNE-CLE-USB.txt` | Script Linux et guide pour écrire l'image sur une clé USB. |
 | `ext.c`, `ext_*.c`, `mod_*.c` | Module complémentaire : chargement ; décodeurs ; Photos (`mod_photos.c`), Lecteur multimédia (`mod_media.c`), Navigateur (`mod_web.c`) et Courrier (`mod_mail.c`) ; archives ZIP (`mod_zip.c`). |
 | `clipboard.c` | Historique du presse-papiers. |
 | `pins.c` | Éléments épinglés à la barre des tâches. |
-| `lib/` | Bibliothèques d'autres auteurs : stb_image (Sean Barrett, domaine public ou MIT), minimp3 (lieff, CC0), pl_mpeg (Dominic Szablewski, MIT), Lua 5.4.7 (Lua.org, PUC-Rio, MIT). |
+| `lib/` | Bibliothèques d'autres auteurs : stb_image (Sean Barrett, domaine public ou MIT), minimp3 (lieff, CC0), pl_mpeg (Dominic Szablewski, MIT), Lua 5.4.7 (Lua.org, PUC-Rio, MIT), stb_truetype (Sean Barrett, domaine public ou MIT), polices Liberation 2.1.5 (Red Hat, SIL OFL, `lib/fonts/LICENSE-liberation.txt`). |
 | `main.c` | Point d'entrée du noyau. |
 | `efi/loader.c`, `efi/tramp.asm` | Chargeur UEFI (BOOTX64.EFI) et passage du mode 64 bits au mode 32 bits. |
 | `uefi.c`, `bootinfo.h` | Démarrage UEFI côté noyau : mémoire, APIC, disque de démarrage. |

@@ -1,0 +1,66 @@
+Créer une clé USB de démarrage FarfaOS
+======================================
+
+Il faut une clé USB de 128 Mo ou plus. TOUT son contenu sera effacé : copiez d'abord
+ce qui vous intéresse. Au premier démarrage, FarfaOS prépare son disque sur toute la clé
+(14 Go au plus) et y range ses fichiers d'exemple.
+
+Le fichier à écrire est farfaos.img (dans FarfaOS2-...-image.zip, une fois décompressé).
+Il s'écrit tel quel sur la clé, octet par octet (« image disque ») : il ne faut pas le copier
+comme un fichier ordinaire.
+
+
+Sous Linux
+----------
+Avec le script fourni, dans le dossier de farfaos.img :
+
+    ./creer-cle-usb.sh
+
+Il montre les clés USB branchées, demande laquelle utiliser, refuse le disque du système,
+demande de taper EFFACER, écrit l'image puis la vérifie.
+
+À la main (remplacez sdX par la clé : vérifiez avec lsblk, une erreur efface un disque) :
+
+    lsblk
+    sudo umount /dev/sdX?*
+    sudo dd if=farfaos.img of=/dev/sdX bs=4M conv=fsync status=progress
+    sync
+
+
+Sous Windows
+------------
+Avec Rufus (https://rufus.ie, gratuit) :
+  1. branchez la clé et lancez Rufus ;
+  2. « Périphérique » : choisissez la clé ;
+  3. « SÉLECTION » : choisissez farfaos.img ;
+  4. cliquez sur DÉMARRER ; si Rufus demande un mode d'écriture, choisissez
+     « Écrire en mode Image DD » ;
+  5. acceptez l'avertissement (la clé est effacée) et attendez la fin.
+
+Autres logiciels qui conviennent : balenaEtcher (« Flash from file »), Win32 Disk Imager,
+ou Raspberry Pi Imager (« Utiliser une image personnalisée »).
+
+
+Sous macOS
+----------
+Dans le Terminal (remplacez N par le numéro de la clé, lu dans la liste) :
+
+    diskutil list
+    diskutil unmountDisk /dev/diskN
+    sudo dd if=farfaos.img of=/dev/rdiskN bs=4m
+    diskutil eject /dev/diskN
+
+balenaEtcher marche aussi sous macOS.
+
+
+Démarrer le PC sur la clé
+-------------------------
+  1. branchez la clé sur le PC éteint, puis allumez-le ;
+  2. ouvrez le menu de démarrage : touche F12, F11, F8, Échap ou F9 selon la marque
+     (elle s'affiche souvent un court instant au démarrage) et choisissez la clé USB ;
+  3. PC récent (UEFI) : si la clé n'apparaît pas ou refuse de démarrer, désactivez
+     « Secure Boot » dans le réglage du BIOS/UEFI (touche Suppr ou F2 au démarrage).
+     FarfaOS démarre aussi sur les anciens PC (BIOS, mode « Legacy »).
+
+Sans clé : pour essayer FarfaOS dans une machine virtuelle sous Linux, lancez
+./lancer-farfaos.sh (il faut QEMU : sudo apt install qemu-system-x86).

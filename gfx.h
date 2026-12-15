@@ -69,7 +69,7 @@ enum { IC_FILES, IC_NOTEPAD, IC_TERMINAL, IC_CALC, IC_SETTINGS, IC_CLOCK, IC_INF
        IC_FOLDER, IC_DOC, IC_START, IC_POWER, IC_RESTART, IC_USER, IC_SEARCH, IC_PAINT, IC_TASKMGR,
        IC_CALENDAR, IC_TRASH, IC_TRASH_FULL, IC_IMAGE, IC_USB, IC_DRIVE, IC_INSTALL, IC_WEB,
        IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_AUDIO, IC_VIDEO, IC_MAIL,
-       IC_F_DESK, IC_F_DOCS, IC_F_PICS, IC_F_MUSIC, IC_F_VIDEOS, IC_F_DL, IC_APPS, IC_LUA, IC_COUNT };
+       IC_F_DESK, IC_F_DOCS, IC_F_PICS, IC_F_MUSIC, IC_F_VIDEOS, IC_F_DL, IC_APPS, IC_LUA, IC_PDF, IC_COUNT };
 #define IC_EXT 1000                     /* icônes des applications installables (IC_EXT + i) */
 const u32 *xapp_icon(int i, int size);
 const u32 *icon(int id, int size);      /* size : 16, 24 ou 32 */

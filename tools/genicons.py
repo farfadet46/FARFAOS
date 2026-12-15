@@ -451,6 +451,23 @@ def ic_lua(im):
         d.rounded_rectangle((x, y, x + w, y + 11), 5, fill=(160, 200, 255, 255) if k != 1 else (255, 255, 255, 255))
 
 
+def ic_pdf(im):
+    """Lecteur PDF (et documents .pdf) : page, bandeau rouge « PDF »"""
+    page(im)
+    d = ImageDraw.Draw(im)
+    d.polygon([(160, 20), (204, 64), (160, 64)], fill=(205, 212, 225, 255))
+    for y in (84, 104):
+        d.rounded_rectangle((84, y, 172, y + 8), 4, fill=(190, 198, 212, 255))
+    shadow(im, (34, 128, 222, 196), 14)
+    rounded(im, (34, 128, 222, 196), 14, vgrad((189, 69), (236, 72, 64, 255), (196, 32, 32, 255)))
+    try:
+        from PIL import ImageFont
+        f = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 50)
+        ImageDraw.Draw(im).text((128, 162), 'PDF', font=f, fill=(255, 255, 255, 255), anchor='mm')
+    except OSError:
+        pass
+
+
 def ic_luaapp(im):
     """icône par défaut d'une application écrite en Lua"""
     shadow(im, (24, 24, 232, 232), 48)
@@ -504,7 +521,7 @@ ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal)
          ('photos', ic_photos), ('media', ic_media), ('mines', ic_mines), ('g2048', ic_2048),
          ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)] + \
         [('f_' + k, (lambda k: lambda im: ufolder(im, k))(k)) for k in ('desk', 'docs', 'pics', 'music', 'videos', 'dl')] + \
-        [('apps', ic_apps), ('lua', ic_lua)]
+        [('apps', ic_apps), ('lua', ic_lua), ('pdf', ic_pdf)]
 
 
 def to_bytes(im):

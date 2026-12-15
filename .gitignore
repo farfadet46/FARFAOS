@@ -3,3 +3,4 @@ farfaos.img
 tools/__pycache__/
 mod_apps_data.c
 sdk/exemples/*/*.fapp
+mod_pdfdata.c

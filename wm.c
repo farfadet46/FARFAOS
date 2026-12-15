@@ -15,9 +15,9 @@ u32 now_ms;
 
 const char *app_names[NAPPS] = { "Explorateur", "Bloc-notes", "Paint", "Terminal", "Calculatrice", "Calendrier",
                                  "Horloge", "Gestionnaire des t\xc3\xa2""ches", "Param\xc3\xa8tres", "Installer FarfaOS", "Navigateur",
-                                 "Photos", "Lecteur multim\xc3\xa9""dia", "D\xc3\xa9mineur", "2048", "Serpent", "Courrier", "Applications", "Atelier Lua" };
+                                 "Photos", "Lecteur multim\xc3\xa9""dia", "D\xc3\xa9mineur", "2048", "Serpent", "Courrier", "Applications", "Atelier Lua", "Lecteur PDF" };
 const int app_icons[NAPPS] = { IC_FILES, IC_NOTEPAD, IC_PAINT, IC_TERMINAL, IC_CALC, IC_CALENDAR, IC_CLOCK,
-                               IC_TASKMGR, IC_SETTINGS, IC_INSTALL, IC_WEB, IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_MAIL, IC_APPS, IC_LUA };
+                               IC_TASKMGR, IC_SETTINGS, IC_INSTALL, IC_WEB, IC_PHOTOS, IC_MEDIA, IC_MINES, IC_2048, IC_SNAKE, IC_MAIL, IC_APPS, IC_LUA, IC_PDF };
 const char *app_moved(int a) {
     switch (a) { case APP_CALC: return "calculatrice"; case APP_CLOCK: return "horloge"; case APP_MINES: return "demineur";
                  case APP_2048: return "2048"; case APP_SNAKE: return "serpent"; }
@@ -319,7 +319,7 @@ static const int cat_icon[NCAT] = { IC_START, IC_NOTEPAD, IC_MEDIA, IC_WEB, IC_2
 static int app_cat(int a) {
     if (a >= APP_X0) return xapp_category(a - APP_X0);
     switch (a) {
-    case APP_NOTEPAD: case APP_CALC: case APP_CALENDAR: case APP_CLOCK: return CAT_OFFICE;
+    case APP_NOTEPAD: case APP_CALC: case APP_CALENDAR: case APP_CLOCK: case APP_PDF: return CAT_OFFICE;
     case APP_PHOTOS: case APP_MEDIA: case APP_PAINT: return CAT_MEDIA;
     case APP_WEB: case APP_MAIL: return CAT_NET;
     case APP_MINES: case APP_2048: case APP_SNAKE: return CAT_GAMES;
@@ -939,6 +939,8 @@ static void lock_session(void) {
     inval_all_scr();
 }
 static void unlock(void) {
+    static int once;
+    if (!once) { once = 1; audio_ui_event(3); }        /* ouverture de la session : petit accord */
     lock_on = 0; lock_fail = 0; lock_msg[0] = 0;
     memset(&lock_pw, 0, sizeof lock_pw);
     inval_all_scr();

@@ -16,6 +16,7 @@ OBJS="obj/isr.o"
 # paquets rangés dans applications/ (catalogue en ligne) et dans le module (mod_apps_data.c)
 for d in applications/*/; do [ -f "$d/application.txt" ] || continue; sdk/construire.sh "$d" "applications/$(basename "$d").fapp" >/dev/null; done
 python3 tools/genapps.py --icone-lua sdk/icone-lua.png --exemples-lua sdk/exemples-lua applications/*.fapp > mod_apps_data.c
+python3 tools/genpdfdata.py > mod_pdfdata.c
 python3 tools/gencatalog.py applications
 BUILD_ID=$(cat *.c *.h lib/*.h lib/lua/*.[ch] lib/lua/libc/*.h lib/lua/fhdr/*.h | sha256sum | cut -c1-8)
 for f in *.c; do
@@ -51,7 +52,7 @@ x = open('obj/ext.bin', 'rb').read(); z = lzpack.compress(x)
 h = 2166136261
 for c in x: h = ((h ^ c) * 16777619) & 0xFFFFFFFF
 blob = (b'FXT1' + struct.pack('<III', len(x), len(z), h)).ljust(512, b'\\0') + z
-assert len(blob) <= 4096 * 512, 'module trop grand'
+assert len(blob) <= 4095 * 512, 'module trop grand'   # (secteur 34303 : fichiers d'exemple)
 f = open('farfaos.img', 'r+b'); f.seek(30208 * 512); f.write(blob); f.close()
 open('obj/module.bin', 'wb').write(blob)
 print('module complementaire : %d octets (%d compresses)' % (len(x), len(z)))"
@@ -60,12 +61,23 @@ echo "farfaos.img pret : systeme $total octets (noyau $(stat -c %s obj/kernel.bi
 if command -v clang >/dev/null && command -v lld-link >/dev/null; then efi/build-efi.sh; fi
 [ -f efi/BOOTX64.EFI ] || { echo "efi/BOOTX64.EFI manquant (clang et lld-link necessaires)"; exit 1; }
 cp obj/kernel.lz obj/NOYAU.BIN; cp obj/module.bin obj/MODULE.BIN
+python3 tools/genexemples.py obj/EXEMPLES.BIN
 export SOURCE_DATE_EPOCH=1767225600
-touch -d @$SOURCE_DATE_EPOCH efi/BOOTX64.EFI obj/NOYAU.BIN obj/MODULE.BIN
+touch -d @$SOURCE_DATE_EPOCH efi/BOOTX64.EFI obj/NOYAU.BIN obj/MODULE.BIN obj/EXEMPLES.BIN
 rm -f obj/esp.img
 mkfs.fat --invariant -i 46415246 -F 16 -n FARFAOS-EFI -C obj/esp.img 32768 >/dev/null
 mmd -i obj/esp.img ::/EFI ::/EFI/BOOT ::/FARFAOS
 mcopy -m -i obj/esp.img efi/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
-mcopy -m -i obj/esp.img obj/NOYAU.BIN obj/MODULE.BIN ::/FARFAOS/
+mcopy -m -i obj/esp.img obj/NOYAU.BIN obj/MODULE.BIN obj/EXEMPLES.BIN ::/FARFAOS/
 dd if=obj/esp.img of=farfaos.img bs=512 seek=34816 conv=notrunc 2>/dev/null
+# fichiers d'exemple : position dans la partition EFI notée au secteur 34303 (samples.c)
+python3 -c "
+import struct
+e = open('obj/esp.img', 'rb').read(); x = open('obj/EXEMPLES.BIN', 'rb').read()
+o = e.find(x[:4096])
+assert o >= 0 and o % 512 == 0 and e[o:o + len(x)] == x, 'EXEMPLES.BIN non contigu dans la partition EFI'
+h = 2166136261
+for c in x: h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+f = open('farfaos.img', 'r+b'); f.seek(34303 * 512)
+f.write((b'FXEP' + struct.pack('<III', 34816 + o // 512, len(x), h)).ljust(512, b'\\0')); f.close()"
 echo "partition EFI prete (demarrage UEFI et BIOS)"

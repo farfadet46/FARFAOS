@@ -43,7 +43,8 @@ void audio_write(const s16 *lr, int frames);
 void audio_poll(void);
 void audio_flush(void);
 u32 audio_queued_ms(void);
-void audio_ui_event(int event);
+void audio_ui_event(int event);        /* 0 fenêtre, 1 notification, 2 erreur, 3 session */
+void audio_tone(int hz, int ms);        /* note douce (bip des applications) */
 const char *audio_log(void);
 u32 clock_ms(void);                     /* millisecondes précises */
 /* applications du module complémentaire (mod_*.c) */
@@ -235,7 +236,7 @@ void ui_ledit(int x, int y, int w, int h, struct ledit *e, int focused);
 
 /* ---------- applications ---------- */
 enum { APP_FILES, APP_NOTEPAD, APP_PAINT, APP_TERM, APP_CALC, APP_CALENDAR, APP_CLOCK, APP_TASKMGR, APP_SETTINGS,
-       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, APP_APPS, APP_LUAIDE, NAPPS, APP_DIALOG = 999 };   /* boîtes de dialogue : hors des numéros d'applications */
+       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, APP_APPS, APP_LUAIDE, APP_PDF, NAPPS, APP_DIALOG = 999 };   /* boîtes de dialogue : hors des numéros d'applications */
 /* Calculatrice, Horloge, Démineur, 2048 et Serpent sont devenues des applications installables :
  * leurs anciens numéros (APP_CALC...) restent pour les épingles et le Terminal, et lancent l'application. */
 extern const char *app_names[NAPPS];
@@ -260,6 +261,7 @@ int xapp_for_file(int e);
 void xapp_install_prompt(int e);
 void apps_open(void);
 void luaide_open(int e);                /* Atelier Lua (module) : e = fichier .lua ou -1 */
+void pdfview_open(int e);               /* Lecteur PDF (module) : e = fichier .pdf ou -1 */
 void app_launch(int app);
 void files_open(int dir);
 void notepad_open(int entry);           /* -1 = nouveau document */
@@ -353,6 +355,7 @@ int fs_list(int dir, u16 *out, int max);        /* triés : dossiers puis noms *
 int fs_read(int idx, u8 *buf, u32 max);         /* renvoie la taille ou -1 */
 int fs_write(int parent, const char *name, const u8 *data, u32 size);   /* index ou -1 */
 int fs_mkdir(int parent, const char *name);
+void samples_install(void);             /* fichiers d'exemple au premier démarrage (samples.c) */
 int fs_delete(int idx);
 int fs_rename(int idx, const char *name);
 int fs_move(int idx, int parent);

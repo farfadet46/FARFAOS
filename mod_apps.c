@@ -672,21 +672,7 @@ static Image *a_imgload(int d, const char *nm) {
     return im;
 }
 static void a_imgfree(Image *im) { if (im) { kfree(im->pixels); kfree(im); } }
-static void a_beep(int hz, int ms) {
-    if (!audio_present() || hz < 20 || hz > 20000) return;
-    int frames = 48 * CLAMP(ms, 1, 1000), per = 48000 / hz;
-    static s16 buf[2 * 960];
-    for (int done = 0; done < frames && audio_space() > 0;) {
-        int k = MIN(MIN(960, frames - done), audio_space());
-        for (int i = 0; i < k; i++) {
-            int t = done + i, v = (t % per) < per / 2 ? 2400 : -2400;
-            if (t < 96) v = v * t / 96;
-            if (frames - t < 96) v = v * (frames - t) / 96;
-            buf[2 * i] = buf[2 * i + 1] = v;
-        }
-        audio_write(buf, k); done += k;
-    }
-}
+static void a_beep(int hz, int ms) { audio_tone(hz, ms); }
 static const char *a_osver(void) { return OS_REF; }
 static int a_scrw(void) { return scr_w; }
 static int a_scrh(void) { return scr_h; }

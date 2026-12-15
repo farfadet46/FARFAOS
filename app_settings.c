@@ -761,9 +761,9 @@ static void click(int id, int mx) {
     case 152: revert_mode(); return;
     case 300: case 301: if (cfg.dark != id - 300) { cfg.dark = id - 300; restyle(); } return;
     case 900: cfg.ui_sounds ^= 1; cfg_save(); return;
-    case 901: cfg.ui_sound_style = 0; cfg_save(); audio_ui_event(0); return;
-    case 902: cfg.ui_sound_style = 1; cfg_save(); audio_ui_event(0); return;
-    case 903: audio_ui_event(0); return;
+    case 901: cfg.ui_sound_style = 0; cfg_save(); audio_ui_event(1); return;
+    case 902: cfg.ui_sound_style = 1; cfg_save(); audio_ui_event(1); return;
+    case 903: audio_ui_event(1); return;
     case 910: case 911: case 912:
         sound_pick_event = id - 910; filedlg(S.win, 0, user_dir(UD_MUSIC), NULL, sound_file_chosen, NULL); return;
     case 920: case 921: case 922:

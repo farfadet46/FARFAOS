@@ -274,8 +274,10 @@ void audio_write(const s16 *lr, int frames) {
         wr = (wr + 2) % RING;
     }
 }
+static void syn_poll(void);
 void audio_poll(void) {                                 /* garde un peu de silence d'avance */
     if (!present) return;
+    syn_poll();
     if (custom_wav) {
         s16 out[512 * 2];
         u32 total_out = (u32)(((u64)custom_frames * 48000 + custom_rate - 1) / custom_rate);
@@ -338,23 +340,108 @@ static int custom_start(int event) {
     return custom_frames != 0;
 }
 
-/* Sons courts d'interface : ne se superposent pas à la musique ni aux autres événements. */
-void audio_ui_event(int event) {
-    if (!present || !cfg.ui_sounds || event < 0 || event > 2 || audio_queued_ms() > 80) return;
-    if (custom_wav) { kfree(custom_wav); custom_wav = NULL; }
-    if (custom_start(event)) return;
-    static s16 tone[2 * 960];                    /* 20 ms à 48 kHz, stéréo */
-    int hz = event == 1 ? 880 : event == 2 ? 440 : 660;
-    int period = 48000 / hz;
-    for (int i = 0; i < 960; i++) {
-        int phase = (i + (cfg.ui_sound_style ? period / 4 : 0)) % period;
-        int amp = phase < period / 2 ? 1800 : -1800;
-        /* enveloppe simple pour éviter le clic de début et de fin */
-        if (i < 120) amp = amp * i / 120;
-        if (i > 840) amp = amp * (960 - i) / 120;
-        tone[2 * i] = tone[2 * i + 1] = amp;
+/* ---------- sons d'interface : petit synthétiseur ----------
+ * Notes de type marimba / clochette (sinusoïde, quelques harmoniques, attaque douce, extinction
+ * exponentielle), calculées dans un tampon puis jouées par audio_poll(). */
+#define SYN_MAX 60000                                   /* 1,25 s à 48 kHz, mono */
+static s16 syn_buf[SYN_MAX];
+static float syn_acc[SYN_MAX];
+static float sintab[1025];
+static int syn_len, syn_pos;
+static void syn_init(void) {
+    if (sintab[256] > 0.5f) return;
+    double c = 0.99998117528260111, sn = 0.0061358846491544753, x = 1, y = 0;   /* rotation de 2 pi / 1024 */
+    for (int i = 0; i <= 1024; i++) { sintab[i] = (float)y; double nx = x * c - y * sn; y = x * sn + y * c; x = nx; }
+}
+static float sinc_(double ph) {                         /* sinus d'une phase en tours */
+    ph -= (long long)ph;
+    if (ph < 0) ph += 1;
+    float f = (float)(ph * 1024); int i = (int)f;
+    return sintab[i] + (sintab[i + 1] - sintab[i]) * (f - i);
+}
+/* note : début (s), fréquence, durée, amplitude, extinction (par seconde), timbre (0 doux, 1 vif) */
+static void syn_note(float t0, float f, float dur, float amp, float decay, int bright) {
+    int a = (int)(t0 * 48000), n = (int)(dur * 48000);
+    if (a < 0 || a >= SYN_MAX) return;
+    if (a + n > SYN_MAX) n = SYN_MAX - a;
+    float env = 1, k = 1 - decay / 48000, k2 = 1 - decay * 3 / 48000, env2 = 1;
+    for (int i = 0; i < n; i++) {
+        double t = i / 48000.0;
+        float att = i < 192 ? i / 192.0f : 1;            /* 4 ms d'attaque : pas de clic */
+        float rel = n - i < 480 ? (n - i) / 480.0f : 1;
+        float v = sinc_(f * t) + 0.18f * sinc_(2 * f * t) * env2;
+        if (bright) v += 0.22f * sinc_(3 * f * t) * env2 + 0.10f * sinc_(4.02 * f * t) * env2;
+        else v += 0.06f * sinc_(3.98 * f * t) * env2;     /* touche de marimba */
+        syn_acc[a + i] += v * amp * env * att * rel;
+        env *= k; env2 *= k2;
     }
-    if (audio_space() >= 960) audio_write(tone, 960);
+    if (a + n > syn_len) syn_len = a + n;
+}
+static void syn_play(void) {
+    for (int i = 0; i < syn_len; i++) {
+        float v = syn_acc[i];
+        if (v > 1) v = 1;
+        if (v < -1) v = -1;
+        v = v * (1.5f - 0.5f * v * v);                  /* légère saturation douce */
+        syn_buf[i] = (s16)(v * 22000);
+        syn_acc[i] = 0;
+    }
+    syn_pos = 0;
+}
+static void syn_reset(void) { for (int i = 0; i < syn_len; i++) syn_acc[i] = 0; syn_len = 0; syn_pos = syn_len; }
+static void syn_poll(void) {
+    if (syn_pos >= syn_len) return;
+    s16 out[512 * 2];
+    int space = audio_space();
+    while (space > 0 && syn_pos < syn_len) {
+        int n = MIN(MIN(space, 512), syn_len - syn_pos);
+        for (int i = 0; i < n; i++) out[2 * i] = out[2 * i + 1] = syn_buf[syn_pos + i];
+        audio_write(out, n); syn_pos += n; space -= n;
+    }
+}
+
+/* Sons courts d'interface : ne se superposent pas à la musique ni aux autres événements.
+ * 0 : ouverture de fenêtre, 1 : notification, 2 : erreur ou question, 3 : ouverture de session */
+void audio_ui_event(int event) {
+    if (!present || !cfg.ui_sounds || event < 0 || event > 3 || audio_queued_ms() > 80) return;
+    if (custom_wav) { kfree(custom_wav); custom_wav = NULL; }
+    if (event < 3 && custom_start(event)) return;
+    syn_init(); syn_reset();
+    int v = cfg.ui_sound_style;                         /* 0 doux, 1 vif */
+    switch (event) {
+    case 0:                                             /* fenêtre : « pop » discret */
+        syn_note(0, 1046.5f, 0.12f, 0.10f, 30, v);
+        syn_note(0.025f, 1568.0f, 0.10f, 0.05f, 36, v);
+        break;
+    case 1:                                             /* notification : deux notes qui montent (do, mi) */
+        syn_note(0, v ? 1318.5f : 1046.5f, 0.55f, 0.22f, v ? 8 : 6, v);
+        syn_note(0.10f, v ? 1760.0f : 1318.5f, 0.65f, 0.20f, v ? 7 : 5, v);
+        break;
+    case 2:                                             /* erreur : deux notes qui descendent, plus graves */
+        syn_note(0, 659.3f, 0.35f, 0.22f, 9, v);
+        syn_note(0, 329.6f, 0.35f, 0.10f, 9, 0);
+        syn_note(0.12f, 523.3f, 0.5f, 0.22f, 7, v);
+        syn_note(0.12f, 261.6f, 0.5f, 0.10f, 7, 0);
+        break;
+    case 3: {                                           /* session : accord arpégé do-mi-sol-do */
+        static const float f[4] = { 523.3f, 659.3f, 784.0f, 1046.5f };
+        for (int k = 0; k < 4; k++) syn_note(k * 0.085f, f[k], 1.0f - k * 0.085f, 0.13f, 3.2f, v);
+        syn_note(0, 130.8f, 1.1f, 0.10f, 2.5f, 0);
+        break;
+    }
+    }
+    syn_play();
+    syn_poll();
+}
+/* bip des applications (son.bip, farfa->son_bip) : note douce au lieu d'un signal carré */
+void audio_tone(int hz, int ms) {
+    if (!present || hz < 20 || hz > 20000) return;
+    if (ms < 10) ms = 10;
+    if (ms > 1200) ms = 1200;
+    syn_init(); syn_reset();
+    syn_note(0, (float)hz, ms / 1000.0f, 0.25f, 2000.0f / ms, 0);
+    syn_play();
+    syn_poll();
 }
 
 void audio_flush(void) {                                /* oublie ce qui était prévu (pause, saut) */

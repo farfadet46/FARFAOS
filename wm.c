@@ -1572,6 +1572,7 @@ static const struct menu_item desk_menu[] = {
 };
 static struct menu_item item_menu[] = {
     { "Ouvrir", 10, 0 }, { "", 0, MI_SEP }, { "Renommer", 11, 0 }, { "Supprimer", 12, 0 }, { "", 0, MI_SEP }, { "", 14, 0 },
+    { "", 0, MI_SEP }, { "Propri\xc3\xa9t\xc3\xa9s", 15, 0 },
 };
 static struct menu_item trash_menu[] = {
     { "Ouvrir", 10, 0 }, { "", 0, MI_SEP }, { "Vider la corbeille", 13, 0 },
@@ -1628,6 +1629,7 @@ static void desk_menu_cb(int id, void *ctx) {
     case 11: if (menu_target >= DESK_FIXED) { int e = desk_items[menu_target - DESK_FIXED]; inputbox(NULL, "Renommer", "Nouveau nom :", FE(e)->name, desk_rename_cb, (void *)e); } break;
     case 12: if (menu_target >= DESK_FIXED) desk_trash_item(desk_items[menu_target - DESK_FIXED], 0); break;
     case 14: if (menu_target >= DESK_FIXED) taskbar_pin_toggle(desk_items[menu_target - DESK_FIXED]); break;
+    case 15: if (menu_target >= DESK_FIXED) fileprops_open(desk_items[menu_target - DESK_FIXED]); break;
     case 13: if (desk_trash) msgbox(NULL, "Vider la corbeille", "Voulez-vous vraiment supprimer d\xc3\xa9""finitivement tous les \xc3\xa9l\xc3\xa9ments de la corbeille ?", MB_YESNO, empty_cb, NULL); break;
     }
 }
@@ -1916,7 +1918,7 @@ static void on_down(int right) {
         if (k >= DESK_FIXED) {
             menu_target = k;
             item_menu[5].label = pin_find_entry(desk_items[k - DESK_FIXED]) >= 0 ? "D\xc3\xa9tacher de la barre des t\xc3\xa2""ches" : "\xc3\x89pingler \xc3\xa0 la barre des t\xc3\xa2""ches";
-            menu_open(mouse_x, mouse_y, item_menu, 6, desk_menu_cb, NULL);
+            menu_open(mouse_x, mouse_y, item_menu, 8, desk_menu_cb, NULL);
         }
         else if (k == 1) { menu_target = 1; trash_menu[2].flags = desk_trash ? 0 : MI_OFF; menu_open(mouse_x, mouse_y, trash_menu, 3, desk_menu_cb, NULL); }
         else if (k == 0) { menu_target = 0; menu_open(mouse_x, mouse_y, item_menu, 1, desk_menu_cb, NULL); }

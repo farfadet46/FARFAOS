@@ -335,6 +335,7 @@ static int list_cb(const char *name, const u8 *e, u32 slot, u32 nl, void *ctx) {
     struct fat_ent fe;
     fe.name = name; fe.attr = e[11]; fe.clus = ent_clus(l->v, e); fe.size = rd32(e + 28);
     fe.date = rd16(e + 24); fe.time = rd16(e + 22);
+    fe.cdate = rd16(e + 16); fe.ctime = rd16(e + 14);
     l->cb(&fe, l->user);
     return 0;
 }

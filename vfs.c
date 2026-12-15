@@ -123,6 +123,7 @@ const char *vfs_label(int id) { struct vnode *n = V(id); return n ? fatvols[n->v
 u32 vfs_total_kb(int id) { struct vnode *n = V(id); return n ? fat_total_kb(&fatvols[n->vol]) : 0; }
 u32 vfs_free_kb(int id) { struct vnode *n = V(id); return n ? fat_free_kb(&fatvols[n->vol]) : 0; }
 int vfs_type(int id) { struct vnode *n = V(id); return n ? fatvols[n->vol].type : 0; }
+u32 vfs_clus_bytes(int id) { struct vnode *n = V(id); return n ? fatvols[n->vol].spc * 512 : 512; }
 int vfs_writable(int id) { struct vnode *n = V(id); return n && fatvols[n->vol].writable; }
 int vfs_root_of(int id) { struct vnode *n = V(id); return n ? root_of[n->vol] : -1; }
 
@@ -149,6 +150,8 @@ static void list_cb(const struct fat_ent *fe, void *user) {
     if (!fatvols[c->vol].writable || (fe->attr & 0x01)) n->e.flags |= FS_F_RO;
     n->e.size = (fe->attr & 0x10) ? 0 : fe->size;
     set_date(&n->e, fe->date, fe->time);
+    if ((fe->cdate >> 5) & 15)                      /* date de création (certains systèmes ne la remplissent pas) */
+        fs_ent_set_created(&n->e, (fe->cdate >> 9) + 1980, (fe->cdate >> 5) & 15, fe->cdate & 31, fe->ctime >> 11, (fe->ctime >> 5) & 63);
 }
 static int cmp(int a, int b) {
     int da = FE(a)->flags & 1, db = FE(b)->flags & 1;
@@ -171,7 +174,7 @@ int vfs_list(int dir, u16 *out, int max) {
     if (refresh(dir) < 0) return 0;
     int n = 0;
     for (int i = 0; i < NVN && n < max; i++) {
-        if (!vn[i].used || vn[i].e.parent != dir || VBASE + i == dir || (vn[i].e.flags & FS_F_HIDDEN)) continue;
+        if (!vn[i].used || vn[i].e.parent != dir || VBASE + i == dir || (vn[i].e.flags & FS_F_HIDDEN && !fs_show_hidden)) continue;
         int p = n++;
         while (p > 0 && cmp(out[p - 1], VBASE + i) > 0) { out[p] = out[p - 1]; p--; }
         out[p] = VBASE + i;

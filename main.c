@@ -80,6 +80,20 @@ void shell_open(int e) {
     else if (name_has_ext(FE(e)->name, "pdf")) { if (need_ext()) pdfview_open(e); }          /* Lecteur PDF */
     else { int x = ext_ok ? xapp_for_file(e) : -1; if (x >= 0) xapp_run(x, e); else notepad_open(e); }
 }
+const char *file_opener(int e) {                 /* même aiguillage que shell_open() */
+    if (e < 0 || !FE(e)->name[0]) return "";
+    const char *n = FE(e)->name;
+    if (FE(e)->flags & FS_F_DIR) return "Explorateur";
+    if (is_image_name(n)) return "Photos";
+    if (is_media_name(n)) return "Lecteur multim\xc3\xa9""dia";
+    if (name_has_ext(n, "zip")) return "Explorateur (extraction)";
+    if (name_has_ext(n, "fapp")) return "Applications (installation)";
+    if (name_has_ext(n, "lua")) return "Atelier Lua";
+    if (name_has_ext(n, "pdf")) return "Lecteur PDF";
+    int x = ext_ok ? xapp_for_file(e) : -1;
+    if (x >= 0 && xapp_label(x)) return xapp_label(x);
+    return "Bloc-notes";
+}
 int is_image_name(const char *n) {
     return name_has_ext(n, "jpg") || name_has_ext(n, "jpeg") || name_has_ext(n, "png") || name_has_ext(n, "gif") || name_has_ext(n, "bmp");
 }

@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v02.036 (15/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.037 (15/12/2026)
 
 Un projet de **farfadet**.
 
@@ -11,7 +11,7 @@ La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), a
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
-La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB**.
+La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -280,6 +280,8 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
 
 - **Dossiers personnels** : Bureau, Documents, Images, Musique, Vidéos et Téléchargements, à la racine du disque, chacun avec son icône. Ils sont recréés au démarrage s'ils manquent. Les applications s'en servent : le Bloc-notes enregistre dans Documents, Paint et Photos ouvrent Images, le Lecteur multimédia ouvre Musique, le Navigateur et le Courrier enregistrent dans Téléchargements, les captures d'écran vont dans Images.
 - **Explorateur** : volet de navigation (Ce PC, dossiers personnels, autres dossiers, clés USB, Corbeille ; menu « Aller à » aussi), chemin, recherche et colonnes Nom / Modifié le / Type / Taille. Il permet de couper, copier, coller, renommer et supprimer. Le clic droit ouvre un menu. Raccourcis : Ctrl+C, Ctrl+X, Ctrl+V, F2, Suppr et Retour arrière.
+  - **Propriétés** (clic droit > Propriétés, Alt+Entrée, ou Fichier > Propriétés ; aussi sur les icônes du bureau) : type, application qui ouvre le fichier, emplacement, taille et **taille sur le disque** (arrondie aux blocs de 4 Ko de FarfaOS, ou aux clusters d'une clé), contenu d'un dossier (nombre de fichiers et de dossiers, sous-dossiers compris), **dates de création**, de modification et de suppression (Corbeille), attributs. La case **Caché** masque un fichier ou un dossier de FarfaOS (pas les dossiers personnels, ni les fichiers des clés) ; Affichage > **Éléments masqués** les fait réapparaître, en pâle. Pour une clé : système de fichiers, espace utilisé, libre et capacité.
+  - La date de création est enregistrée depuis la v02.037 : les fichiers créés avant affichent « inconnue ». Sur les clés, c'est celle que Windows (ou l'appareil) a inscrite.
   - **Archives ZIP** : un double-clic sur un `.zip` propose de l'extraire dans un nouveau dossier du même nom (aussi : clic droit > Extraire tout…, ou Fichier). Clic droit > Compresser en dossier ZIP crée `nom.zip` à côté du fichier ou du dossier, sous-dossiers compris. Les archives sont compatibles avec Windows, macOS et Linux (noms accentués en UTF-8, compression « deflate »). Limites : archives de 96 Mo au plus, pas d'archives chiffrées ni ZIP64 ; les chemins dangereux (`..`, chemins absolus) sont refusés, et les noms trop longs pour FarfaOS (39 caractères) sont raccourcis.
 - **Bloc-notes** : texte brut ou texte mis en forme, comme un petit traitement de texte.
   - Caractères : gras (Ctrl+G), italique (Ctrl+I), souligné (Ctrl+U), barré, quatre tailles (normale, grande, petite, code à chasse fixe), 8 couleurs et 7 couleurs de surlignage.
@@ -387,6 +389,7 @@ Les paquets de **format 2** contiennent un programme Lua (texte UTF-8) au lieu d
 | `ext.c`, `ext_*.c`, `mod_*.c` | Module complémentaire : chargement ; décodeurs ; Photos (`mod_photos.c`), Lecteur multimédia (`mod_media.c`), Navigateur (`mod_web.c`) et Courrier (`mod_mail.c`) ; archives ZIP (`mod_zip.c`). |
 | `clipboard.c` | Historique du presse-papiers. |
 | `pins.c` | Éléments épinglés à la barre des tâches. |
+| `props.c` | Fenêtre Propriétés (fichiers, dossiers, disques). |
 | `lib/` | Bibliothèques d'autres auteurs : stb_image (Sean Barrett, domaine public ou MIT), minimp3 (lieff, CC0), pl_mpeg (Dominic Szablewski, MIT), Lua 5.4.7 (Lua.org, PUC-Rio, MIT), stb_truetype (Sean Barrett, domaine public ou MIT), polices Liberation 2.1.5 (Red Hat, SIL OFL, `lib/fonts/LICENSE-liberation.txt`). |
 | `main.c` | Point d'entrée du noyau. |
 | `efi/loader.c`, `efi/tramp.asm` | Chargeur UEFI (BOOTX64.EFI) et passage du mode 64 bits au mode 32 bits. |

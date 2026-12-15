@@ -246,6 +246,7 @@ static struct menu_item ctx_items[] = {
     { "Ouvrir", 100, 0 }, { "Extraire tout...", 102, 0 }, { "", 0, MI_SEP }, { "Couper", B_CUT, 0 }, { "Copier", B_COPY, 0 },
     { "Coller", B_PASTE, 0 }, { "", 0, MI_SEP }, { "Renommer", B_RENAME, 0 }, { "Supprimer", B_DELETE, 0 },
     { "", 0, MI_SEP }, { "Compresser en dossier ZIP", 103, 0 }, { "", 104, 0 },
+    { "", 0, MI_SEP }, { "Propri\xc3\xa9t\xc3\xa9s", 105, 0 },
 };
 /* ---------- archives ZIP (module complémentaire) ---------- */
 static void zip_done(int dir, const char *err, int open) {
@@ -280,14 +281,16 @@ static void zip_compress(int e) {
     if (z >= 0) { static char m[96]; sprintf(m, "\xc2\xab %s \xc2\xbb cr\xc3\xa9\xc3\xa9", FE(z)->name); show_toast(m); }
     zip_done(-1, err, 0);
 }
-static const struct menu_item vol_items[] = { { "Ouvrir", 100, 0 }, { "", 0, MI_SEP }, { "\xc3\x89jecter", B_EJECT, 0 }, { "Formater...", 101, 0 } };
+static struct menu_item vol_items[6];
 static const struct menu_item trash_items[] = {
     { "Restaurer", B_RESTORE, 0 }, { "", 0, MI_SEP }, { "Supprimer d\xc3\xa9""finitivement", B_PURGE, 0 },
+    { "", 0, MI_SEP }, { "Propri\xc3\xa9t\xc3\xa9s", 105, 0 },
 };
 static const struct menu_item trash_bg[] = { { "Vider la corbeille", B_EMPTY, 0 }, { "Tout restaurer", B_RESTORE_ALL, 0 } };
 static struct menu_item bg_items[] = {
     { "Coller", B_PASTE, 0 }, { "", 0, MI_SEP }, { "Nouveau dossier", 201, 0 }, { "Nouveau document texte", 202, 0 },
     { "", 0, MI_SEP }, { "Ouvrir dans le Terminal", 203, 0 }, { "Actualiser", 204, 0 },
+    { "", 0, MI_SEP }, { "Propri\xc3\xa9t\xc3\xa9s", 106, 0 },
 };
 static struct window *ctx_win;
 static void ctx_cb(int id, void *ctx) {
@@ -298,6 +301,8 @@ static void ctx_cb(int id, void *ctx) {
     else if (id == 102 && f->sel >= 0 && f->sel < f->n) { if (need_ext()) zip_prompt(f->items[f->sel]); }
     else if (id == 103 && f->sel >= 0 && f->sel < f->n) zip_compress(f->items[f->sel]);
     else if (id == 104 && f->sel >= 0 && f->sel < f->n) taskbar_pin_toggle(f->items[f->sel]);
+    else if (id == 105 && f->sel >= 0 && f->sel < f->n) fileprops_open(f->items[f->sel]);
+    else if (id == 106 && f->dir != FS_ROOT && f->dir != FS_TRASHV) fileprops_open(f->dir);
     else if (id == 101 && f->sel >= 0 && f->sel < f->n) format_dialog(w, fatvols_disk(f->items[f->sel]));
     else if (id == 201 || id == 202) new_menu_cb(id - 200, f);
     else if (id == 203) term_open_at(f->dir);
@@ -393,7 +398,7 @@ static void draw(struct window *w) {
         if (idx == f->sel) gfx_round(lx + 4, ry, lw - 12, ROW - 2, 4, T.sel);
         else if (idx == f->hover) gfx_round(lx + 4, ry, lw - 12, ROW - 2, 4, T.hover);
         int dir = FE(e)->flags & 1;
-        int faded = e == clip_entry && clip_cut;
+        int faded = (e == clip_entry && clip_cut) || (FE(e)->flags & FS_F_HIDDEN);
         gfx_blit(icon(file_icon(e), 16), 16, 16, lx + 16, ry + 6, faded ? 110 : 255);
         gfx_text_ul(&font_ui, lx + 44, ry + 6, faded ? T.text3 : T.text, FE(e)->name, c_date - lx - 60);
         char s[160];
@@ -498,16 +503,25 @@ static int mouse(struct window *w, int ev, int mx, int my, int arg) {
             ctx_items[3].flags = ctx_items[7].flags = ctx_items[8].flags = ctx_items[10].flags = ro ? MI_OFF : 0;
             ctx_items[1].flags = hi >= 0 && !ro && name_has_ext(FE(f->items[hi])->name, "zip") ? 0 : MI_OFF;
             bg_items[2].flags = bg_items[3].flags = ro ? MI_OFF : 0;
-            if (hi >= 0 && (FE(f->items[hi])->flags & FS_F_VOLUME))     /* disque local : pas d'« Éjecter » */
-                menu_open(mouse_x, mouse_y, vol_items, bdisks[fatvols_disk(f->items[hi])].installed ? 1 : disk_formattable(fatvols_disk(f->items[hi])) ? 4 : 3, ctx_cb, w);
-            else if (tv) {
-                if (hi >= 0) menu_open(mouse_x, mouse_y, trash_items, 3, ctx_cb, w);
+            if (hi >= 0 && (FE(f->items[hi])->flags & FS_F_VOLUME)) {   /* disque local : pas d'« Éjecter » */
+                int d = fatvols_disk(f->items[hi]), nv = 0;
+                vol_items[nv++] = (struct menu_item){ "Ouvrir", 100, 0 };
+                if (!bdisks[d].installed) {
+                    vol_items[nv++] = (struct menu_item){ "", 0, MI_SEP };
+                    vol_items[nv++] = (struct menu_item){ "\xc3\x89jecter", B_EJECT, 0 };
+                    if (disk_formattable(d)) vol_items[nv++] = (struct menu_item){ "Formater...", 101, 0 };
+                }
+                vol_items[nv++] = (struct menu_item){ "", 0, MI_SEP };
+                vol_items[nv++] = (struct menu_item){ "Propri\xc3\xa9t\xc3\xa9s", 105, 0 };
+                menu_open(mouse_x, mouse_y, vol_items, nv, ctx_cb, w);
+            } else if (tv) {
+                if (hi >= 0) menu_open(mouse_x, mouse_y, trash_items, 5, ctx_cb, w);
                 else if (f->n) menu_open(mouse_x, mouse_y, trash_bg, 2, ctx_cb, w);
             } else if (hi >= 0) {
                 ctx_items[11].label = pin_find_entry(f->items[hi]) >= 0 ? "D\xc3\xa9tacher de la barre des t\xc3\xa2""ches" : "\xc3\x89pingler \xc3\xa0 la barre des t\xc3\xa2""ches";
-                menu_open(mouse_x, mouse_y, ctx_items, 12, ctx_cb, w);
+                menu_open(mouse_x, mouse_y, ctx_items, 14, ctx_cb, w);
             }
-            else menu_open(mouse_x, mouse_y, bg_items, 7, ctx_cb, w);
+            else menu_open(mouse_x, mouse_y, bg_items, f->dir == FS_ROOT ? 7 : 9, ctx_cb, w);
         }
         return 1;
     case EV_LEAVE: hb = 0; hi = -1; hn = -1; break;
@@ -546,7 +560,10 @@ static void key(struct window *w, struct key_event *k) {
     case K_END: if (f->n) f->sel = f->n - 1; break;
     case K_PGUP: if (f->n) f->sel = MAX(0, f->sel - rows(w)); break;
     case K_PGDN: if (f->n) f->sel = MIN(f->n - 1, f->sel + rows(w)); break;
-    case K_ENTER: open_item(w, f->sel); return;
+    case K_ENTER:
+        if (k->mods & MOD_ALT) { if (f->sel >= 0 && f->sel < f->n) fileprops_open(f->items[f->sel]); else if (f->dir != FS_ROOT && !tv) fileprops_open(f->dir); }
+        else open_item(w, f->sel);
+        return;
     case K_BACK: do_cmd(w, B_UP); return;
     case K_F2: if (!tv) do_cmd(w, B_RENAME); return;
     case K_F5: refresh(f); break;
@@ -592,11 +609,13 @@ static struct menu_item mf_file[] = {
     { "", 0, MI_SEP }, { "Renommer\tF2", B_RENAME, 0 }, { "Supprimer\tSuppr", B_DELETE, 0 },
     { "Vider la corbeille", B_EMPTY, 0 }, { "Tout restaurer", B_RESTORE_ALL, 0 },
     { "", 0, MI_SEP }, { "Compresser en dossier ZIP", 103, 0 }, { "Extraire tout...", 102, 0 },
+    { "", 0, MI_SEP }, { "Propri\xc3\xa9t\xc3\xa9s\tAlt+Entr\xc3\xa9""e", 105, 0 },
     { "", 0, MI_SEP }, { "Fermer\tAlt+F4", MF_CLOSE, 0 } };
 static struct menu_item mf_edit[] = {
     { "Couper\tCtrl+X", B_CUT, 0 }, { "Copier\tCtrl+C", B_COPY, 0 }, { "Coller\tCtrl+V", B_PASTE, 0 },
     { "", 0, MI_SEP }, { "Rechercher\tCtrl+F", MF_FIND, 0 } };
-static struct menu_item mf_view[] = { { "Actualiser\tF5", 204, 0 } };
+enum { MF_HIDDEN = 330 };
+static struct menu_item mf_view[] = { { "Actualiser\tF5", 204, 0 }, { "", 0, MI_SEP }, { "\xc3\x89l\xc3\xa9ments masqu\xc3\xa9s", MF_HIDDEN, 0 } };
 static struct menu_item mf_go[] = {
     { "Pr\xc3\xa9""c\xc3\xa9""dent", B_BACK, 0 }, { "Dossier parent\tRetour arri\xc3\xa8re", B_UP, 0 }, { "", 0, MI_SEP },
     { "Ce PC", MF_PC, 0 }, { "Bureau", MF_UD + UD_DESK, 0 }, { "Documents", MF_UD + UD_DOCS, 0 }, { "Images", MF_UD + UD_PICS, 0 },
@@ -604,7 +623,7 @@ static struct menu_item mf_go[] = {
     { "Corbeille", MF_TRASH, 0 } };
 static struct menu_item mf_help[] = { { "Raccourcis clavier", MF_HELP, 0 } };
 static const struct mbar_menu mf_bar[] = {
-    { "Fichier", mf_file, 16 }, { "\xc3\x89""dition", mf_edit, 5 }, { "Affichage", mf_view, 1 }, { "Aller \xc3\xa0", mf_go, 11 }, { "Aide", mf_help, 1 } };
+    { "Fichier", mf_file, 18 }, { "\xc3\x89""dition", mf_edit, 5 }, { "Affichage", mf_view, 3 }, { "Aller \xc3\xa0", mf_go, 11 }, { "Aide", mf_help, 1 } };
 static void set_off(struct menu_item *it, int n, int id, int off) {
     for (int i = 0; i < n; i++) if (it[i].id == id) it[i].flags = (it[i].flags & ~MI_OFF) | (off ? MI_OFF : 0);
 }
@@ -612,14 +631,16 @@ static void mf_prepare(void *ctx) {
     struct window *w = ctx; struct files *f = w->data;
     int tv = f->dir == FS_TRASHV, sel = f->sel >= 0, root = f->dir == FS_ROOT;
     int vol = sel && (FE(f->items[f->sel])->flags & FS_F_VOLUME);
-    set_off(mf_file, 16, 201, tv || root); set_off(mf_file, 16, 202, tv || root); set_off(mf_file, 16, 203, tv);
-    set_off(mf_file, 16, 100, !sel); set_off(mf_file, 16, B_RENAME, !sel || tv || vol); set_off(mf_file, 16, B_DELETE, !sel || vol);
-    set_off(mf_file, 16, B_EMPTY, !tv || !f->n); set_off(mf_file, 16, B_RESTORE_ALL, !tv || !f->n);
+    set_off(mf_file, 18, 201, tv || root); set_off(mf_file, 18, 202, tv || root); set_off(mf_file, 18, 203, tv);
+    set_off(mf_file, 18, 100, !sel); set_off(mf_file, 18, B_RENAME, !sel || tv || vol); set_off(mf_file, 18, B_DELETE, !sel || vol);
+    set_off(mf_file, 18, B_EMPTY, !tv || !f->n); set_off(mf_file, 18, B_RESTORE_ALL, !tv || !f->n);
     int ro = vfs_range(f->dir) && !vfs_writable(f->dir);
-    set_off(mf_file, 16, 103, !sel || tv || vol || ro);
-    set_off(mf_file, 16, 102, !sel || tv || ro || !name_has_ext(FE(f->items[f->sel])->name, "zip"));
+    set_off(mf_file, 18, 103, !sel || tv || vol || ro);
+    set_off(mf_file, 18, 102, !sel || tv || ro || !name_has_ext(FE(f->items[f->sel])->name, "zip"));
+    set_off(mf_file, 18, 105, !sel && (root || tv));
     set_off(mf_edit, 5, B_CUT, !sel || tv || vol); set_off(mf_edit, 5, B_COPY, !sel || tv || vol);
     set_off(mf_edit, 5, B_PASTE, !clip_ok() || tv || root); set_off(mf_edit, 5, MF_FIND, tv);
+    mf_view[2].flags = fs_show_hidden ? MI_CHECK : 0;
     set_off(mf_go, 11, B_BACK, !f->nhist); set_off(mf_go, 11, B_UP, root);
 }
 static void mf_cb(int id, void *ctx) {
@@ -634,13 +655,16 @@ static void mf_cb(int id, void *ctx) {
     case MF_UD + UD_DESK: case MF_UD + UD_DOCS: case MF_UD + UD_PICS: case MF_UD + UD_MUSIC: case MF_UD + UD_VIDEOS: case MF_UD + UD_DL:
         go(f, user_dir(id - MF_UD), 1); win_invalidate(w); return;
     case MF_TRASH: go(f, FS_TRASHV, 1); win_invalidate(w); return;
+    case MF_HIDDEN: fs_show_hidden = !fs_show_hidden; files_refresh_all(); return;
     case MF_HELP:
         msgbox(w, "Explorateur", "Entr\xc3\xa9""e : ouvrir   \xe2\x80\xa2   Retour arri\xc3\xa8re : dossier parent   \xe2\x80\xa2   F2 : renommer\n"
                "Suppr : corbeille   \xe2\x80\xa2   Maj+Suppr : supprimer d\xc3\xa9""finitivement\n"
-               "Ctrl+C, Ctrl+X, Ctrl+V : copier, couper, coller   \xe2\x80\xa2   Ctrl+F : rechercher   \xe2\x80\xa2   F5 : actualiser", MB_OK, NULL, NULL);
+               "Ctrl+C, Ctrl+X, Ctrl+V : copier, couper, coller   \xe2\x80\xa2   Ctrl+F : rechercher   \xe2\x80\xa2   F5 : actualiser\n"
+               "Alt+Entr\xc3\xa9""e : propri\xc3\xa9t\xc3\xa9s", MB_OK, NULL, NULL);
         return;
     }
     if (id == B_BACK || id == B_UP || (id >= B_NEW && id <= B_EJECT)) { do_cmd(w, id); win_invalidate(w); return; }
+    if (id == 105 && f->sel < 0) id = 106;              /* rien de sélectionné : le dossier affiché */
     ctx_win = w; ctx_cb(id, NULL);
     win_invalidate(w);
 }

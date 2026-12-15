@@ -342,6 +342,7 @@ struct fs_entry {
 #define FS_LISTMAX  1024        /* éléments au plus dans une liste de dossier */
 extern struct fs_entry *fs_dir;
 extern int fs_ok, fs_err;
+extern int fs_show_hidden;              /* fs_list() montre aussi les éléments cachés */
 enum { E_OK, E_FULL, E_BIG, E_DISK, E_NF, E_EXIST, E_NOTEMPTY, E_NAME, E_SPACE, E_ISDIR, E_NOTDIR, E_LOOP, E_RO, E_NOMEM };
 int fs_mount(void);
 /* dossiers personnels, à la racine : créés au démarrage s'ils manquent */
@@ -379,6 +380,12 @@ int fs_list_trash(u16 *out, int max);
 int fs_in_trash(int idx);
 u32 fs_size_of(int idx);
 void fs_fmt_deleted(int idx, char *out);
+int fs_created(int idx, u8 *out);
+int fs_deleted(int idx, u8 *out);       /* date de suppression (corbeille) ; 0 si inconnue */       /* date de création (année-2000, mois, jour, heure, minute) ; 0 si inconnue */
+void fs_ent_set_created(struct fs_entry *e, int y, int mo, int d, int h, int mi);
+u32 fs_alloc_unit(int idx);             /* taille d'un bloc (FarfaFS) ou d'un cluster (FAT) */
+void fileprops_open(int e);                 /* fenêtre Propriétés (props.c) */
+const char *file_opener(int entry);     /* application qui ouvre ce fichier (main.c) */
 int fs_set_hidden(int idx, int hidden);
 struct fs_entry *FE(int idx);           /* infos d'un élément : FarfaFS ou clé USB */
 const char *fs_name(int idx);           /* nom complet (les noms longs des clés peuvent dépasser 39 caractères) */

@@ -15,7 +15,7 @@ struct fatvol {
 };
 extern struct fatvol fatvols[FAT_MAXVOL];
 
-struct fat_ent { const char *name; u8 attr; u32 clus, size; u16 date, time; };
+struct fat_ent { const char *name; u8 attr; u32 clus, size; u16 date, time, cdate, ctime; };
 typedef void (*fat_list_cb)(const struct fat_ent *e, void *user);
 
 int fat_probe_disk(int disk);           /* monte les volumes FAT d'un disque ; renvoie leur nombre */

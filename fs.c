@@ -26,6 +26,7 @@
 #define RUNMAX   256                    /* blocs par lecture ou écriture (1 Mo) */
 
 struct fs_entry *fs_dir;
+int fs_show_hidden;                     /* Explorateur > Affichage > Éléments masqués */
 static struct fs_entry *shadow;         /* contenu du répertoire sur le disque */
 static u32 *fat, nblk, nfree, hint;
 static u32 fat_hw;                      /* secteurs de la table initialisés sur le disque */
@@ -102,6 +103,58 @@ static int reload(void) {
     fat[0] = EOC;
     for (u32 b = nblk; b < ns * 128; b++) fat[b] = 0;
     count_free();
+    return 1;
+}
+
+/* ---------- dates de création et de suppression ----------
+ * Les 7 octets libres d'une entrée (pad et pad3) forment un nombre de 56 bits :
+ *   bits 0-25  : date de création, en minutes depuis le 1/1/2000, + 1 (0 : inconnue) ;
+ *   bits 26-51 : date de suppression (corbeille), même codage ;
+ *   bits 52-55 : 0xA, marque de ce format.
+ * Les disques plus anciens n'ont pas la marque : date de création inconnue, et la date de
+ * suppression est rangée en clair dans pad3 (année-2000, mois, jour, heure, minute, seconde). */
+#define META_MAGIC 0xAull
+static u64 meta_get(const struct fs_entry *e) {
+    u64 v = e->pad;
+    for (int i = 0; i < 6; i++) v |= (u64)e->pad3[i] << (8 * (i + 1));
+    return v;
+}
+static void meta_put(struct fs_entry *e, u64 v) {
+    e->pad = (u8)v;
+    for (int i = 0; i < 6; i++) e->pad3[i] = (u8)(v >> (8 * (i + 1)));
+}
+static int meta_new(const struct fs_entry *e) { return (meta_get(e) >> 52) == META_MAGIC; }
+static const u16 mdays[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+static u32 to_minutes(int y, int mo, int d, int h, int mi) {      /* y : année complète */
+    if (y < 2000 || y > 2120 || mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
+    u32 days = (y - 2000) * 365 + (y - 1997) / 4 + mdays[mo - 1] + d - 1;
+    if (mo > 2 && !(y % 4)) days++;
+    return (days * 1440 + h * 60 + mi) + 1;
+}
+static void from_minutes(u32 m, u8 *out) {                         /* -> année-2000, mois, jour, heure, minute, 0 */
+    m--;
+    u32 days = m / 1440, mn = m % 1440, y = 0;
+    for (;;) { u32 ly = (y % 4) ? 365 : 366; if (days < ly) break; days -= ly; y++; }
+    int mo = 0;
+    while (mo < 11 && days >= (u32)(mdays[mo + 1] + (mo + 1 >= 2 && !(y % 4)))) mo++;
+    days -= mdays[mo] + (mo >= 2 && !(y % 4));
+    out[0] = y; out[1] = mo + 1; out[2] = days + 1; out[3] = mn / 60; out[4] = mn % 60; out[5] = 0;
+}
+static u32 now_minutes(void) { struct datetime t; rtc_read(&t); return to_minutes(t.year, t.month, t.day, t.hour, t.min); }
+static void set_created(struct fs_entry *e, u32 m) {
+    u64 v = meta_new(e) ? meta_get(e) : 0;
+    v = (v & ~0x3FFFFFFull) | (m & 0x3FFFFFF) | (META_MAGIC << 52);
+    meta_put(e, v);
+}
+u32 vfs_clus_bytes(int id);
+u32 fs_alloc_unit(int idx) { return vfs_range(idx) ? vfs_clus_bytes(idx) : BLK; }
+void fs_ent_set_created(struct fs_entry *e, int y, int mo, int d, int h, int mi) { set_created(e, to_minutes(y, mo, d, h, mi)); }
+int fs_created(int idx, u8 *out) {                     /* 1 si la date de création est connue */
+    const struct fs_entry *e = FE(idx);
+    if (!e || !meta_new(e)) return 0;
+    u32 m = (u32)(meta_get(e) & 0x3FFFFFF);
+    if (!m) return 0;
+    from_minutes(m, out);
     return 1;
 }
 
@@ -296,7 +349,7 @@ int fs_list(int dir, u16 *out, int max) {
     if (vfs_range(dir)) return vfs_list(dir, out, max);
     int n = 0;
     for (int i = 0; i < FS_NENT && n < max; i++) {
-        if (!fs_dir[i].name[0] || fs_dir[i].parent != dir || (fs_dir[i].flags & (FS_F_TRASH | FS_F_HIDDEN))) continue;
+        if (!fs_dir[i].name[0] || fs_dir[i].parent != dir || (fs_dir[i].flags & (FS_F_TRASH | (fs_show_hidden ? 0 : FS_F_HIDDEN)))) continue;
         int p = n++;
         while (p > 0 && cmp_entries(out[p - 1], i) > 0) { out[p] = out[p - 1]; p--; }
         out[p] = i;
@@ -368,6 +421,7 @@ int fs_write(int parent, const char *name, const u8 *data, u32 size) {
         memset(&fs_dir[idx], 0, sizeof fs_dir[idx]);
         strlcpy(fs_dir[idx].name, name, FS_NAME);
         fs_dir[idx].parent = parent;
+        set_created(&fs_dir[idx], now_minutes());
     }
     u32 first = alloc_chain(need);
     fs_dir[idx].first = first;
@@ -391,6 +445,7 @@ int fs_mkdir(int parent, const char *name) {
     fs_dir[idx].flags = 1;
     fs_dir[idx].first = EOC;
     stamp(&fs_dir[idx]);
+    set_created(&fs_dir[idx], now_minutes());
     if (!flush()) { reload(); return -1; }
     return idx;
 }
@@ -528,9 +583,8 @@ int fs_trash(int idx) {
     fs_err = 0;
     if (vfs_range(idx)) { fs_err = E_RO; return -1; }   /* pas de corbeille sur les clés */
     if (idx < 0 || idx >= FS_NENT || !fs_dir[idx].name[0]) { fs_err = E_NF; return -1; }
-    struct datetime t; rtc_read(&t);
-    u8 *d = fs_dir[idx].pad3;
-    d[0] = t.year - 2000; d[1] = t.month; d[2] = t.day; d[3] = t.hour; d[4] = t.min; d[5] = t.sec;
+    u64 v = meta_new(&fs_dir[idx]) ? meta_get(&fs_dir[idx]) & 0x3FFFFFF : 0;   /* la date de création est gardée */
+    meta_put(&fs_dir[idx], v | ((u64)(now_minutes() & 0x3FFFFFF) << 26) | (META_MAGIC << 52));
     fs_dir[idx].flags |= FS_F_TRASH;
     if (!flush()) { reload(); return -1; }
     return 0;
@@ -556,7 +610,8 @@ int fs_restore(int idx) {
     }
     strlcpy(fs_dir[idx].name, nm, FS_NAME);
     fs_dir[idx].flags &= ~FS_F_TRASH;
-    memset(fs_dir[idx].pad3, 0, 6);
+    if (meta_new(&fs_dir[idx])) meta_put(&fs_dir[idx], (meta_get(&fs_dir[idx]) & 0x3FFFFFF) | (META_MAGIC << 52));
+    else { fs_dir[idx].pad = 0; memset(fs_dir[idx].pad3, 0, 6); }
     if (!flush()) { reload(); return -1; }
     return 0;
 }
@@ -607,11 +662,26 @@ u32 fs_size_of(int idx) {                            /* taille, dossiers compris
 }
 
 void fs_fmt_deleted(int i, char *out) {
-    u8 *d = fs_dir[i].pad3;
+    u8 buf[6], *d = fs_dir[i].pad3;
+    if (meta_new(&fs_dir[i])) {
+        u32 m = (u32)((meta_get(&fs_dir[i]) >> 26) & 0x3FFFFFF);
+        if (!m) { out[0] = 0; return; }
+        from_minutes(m, buf); d = buf;
+    }
     if (!d[1]) { out[0] = 0; return; }
     sprintf(out, "%02d/%02d/%d %02d:%02d", d[2], d[1], 2000 + d[0], d[3], d[4]);
 }
 
+int fs_deleted(int i, u8 *out) {                     /* date de suppression ; 0 si inconnue */
+    if (vfs_range(i) || i < 0 || i >= FS_NENT) return 0;
+    if (meta_new(&fs_dir[i])) {
+        u32 m = (u32)((meta_get(&fs_dir[i]) >> 26) & 0x3FFFFFF);
+        if (!m) return 0;
+        from_minutes(m, out); return 1;
+    }
+    if (!fs_dir[i].pad3[1]) return 0;
+    memcpy(out, fs_dir[i].pad3, 6); return 1;
+}
 int fs_set_hidden(int idx, int hidden) {
     if (idx < 0 || idx >= FS_NENT || !fs_dir[idx].name[0]) { fs_err = E_NF; return -1; }
     if (hidden) fs_dir[idx].flags |= FS_F_HIDDEN; else fs_dir[idx].flags &= ~FS_F_HIDDEN;

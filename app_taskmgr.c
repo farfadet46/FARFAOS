@@ -19,7 +19,7 @@ static u32 mem_total_kb(void) { return ram_kb; }
 static u32 mem_used_kb(void) { return ((u32)&_kernel_end - 0x8000) / 1024 + 640 / 10 + heap_used() / 1024; }
 static void push(u8 *h, u32 v) { memmove(h, h + 1, HIST - 1); h[HIST - 1] = MIN(v, 100); }
 
-static struct { struct window *win; int page, sel, hover, perf, n; int apps[NAPPS]; } M;
+static struct { struct window *win; int page, sel, hover, perf, n; int apps[NAPPS_ALL]; } M;
 
 void tm_sample(void) {
     u64 t = rdtsc(), idle = idle_cycles;
@@ -86,7 +86,7 @@ static const char *state_of(int app) {
 
 static void build(void) {
     M.n = 0;
-    for (int a = 0; a < NAPPS; a++) if (win_count_app(a) > 0) M.apps[M.n++] = a;
+    for (int a = 0; a < NAPPS_ALL; a++) if (win_count_app(a) > 0) M.apps[M.n++] = a;
     if (M.sel >= M.n) M.sel = M.n - 1;
 }
 
@@ -111,11 +111,11 @@ static void page_procs(struct window *w, int x, int y, int cw, int ch) {
         int a = M.apps[i];
         if (M.sel == i) gfx_round(x, ry, cw - 16, ROW - 2, 4, T.sel);
         else if (M.hover == 100 + i) gfx_round(x, ry, cw - 16, ROW - 2, 4, T.hover);
-        gfx_blit(icon(app_icons[a], 16), 16, 16, x + 12, ry + 8, 255);
+        gfx_blit(icon(app_icon(a), 16), 16, 16, x + 12, ry + 8, 255);
         struct window *aw = win_find_app(a);
         char t[140];
-        strlcpy(t, app_names[a], sizeof t);
-        if (aw && strcmp(aw->title, app_names[a])) { strlcat(t, " \xe2\x80\x94 ", sizeof t); strlcat(t, aw->title, sizeof t); }
+        strlcpy(t, app_name(a), sizeof t);
+        if (aw && strcmp(aw->title, app_name(a))) { strlcat(t, " \xe2\x80\x94 ", sizeof t); strlcat(t, aw->title, sizeof t); }
         gfx_text_ul(&font_ui, x + 40, ry + 8, T.text, t, c_state - x - 56);
         gfx_text(&font_ui, c_state, ry + 8, T.text2, state_of(a));
         sprintf(s, "%d", win_count_app(a));

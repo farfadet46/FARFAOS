@@ -1,0 +1,7 @@
+id          = horloge
+nom         = Horloge
+version     = 1.0.0
+auteur      = farfadet
+categorie   = bureautique
+description = Cadran analogique, heure et date en toutes lettres, chronomètre avec temps intermédiaires.
+icone       = icone.png

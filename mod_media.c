@@ -504,7 +504,7 @@ static int mouse(struct window *w, int ev, int mx, int my, int arg) {
             if (p == 1) toggle();
             if (p == 0) { if (pos_ms() > 3000 || M.nlist < 2) seek_ms(0); else go(-1); }
             if (p == 2) go(1);
-            if (p == 12) filedlg(w, 0, M.kind ? FE(M.entry)->parent : FS_ROOT, "", open_cb, NULL);
+            if (p == 12) filedlg(w, 0, M.kind ? FE(M.entry)->parent : user_dir(UD_MUSIC), "", open_cb, NULL);
         }
         return 1;
     }
@@ -520,7 +520,7 @@ static void key(struct window *w, struct key_event *k) {
     case K_DOWN: audio_volume = MAX(0, audio_volume - 5); break;
     case K_ESC: win_close(w); return;
     default:
-        if (CTRL_ONLY(k) && k->ch == 'o') { filedlg(w, 0, M.kind ? FE(M.entry)->parent : FS_ROOT, "", open_cb, NULL); return; }
+        if (CTRL_ONLY(k) && k->ch == 'o') { filedlg(w, 0, M.kind ? FE(M.entry)->parent : user_dir(UD_MUSIC), "", open_cb, NULL); return; }
         if (k->mods & (MOD_CTRL | MOD_ALT)) return;
         if (k->ch == ' ') toggle();
         else if (k->ch == 'n' || k->ch == 'N') go(1);
@@ -559,7 +559,7 @@ static void dm_cb(int id, void *ctx) {
     struct window *w = M.win;
     if (!w) return;
     switch (id) {
-    case DM_OPEN: filedlg(w, 0, M.kind ? FE(M.entry)->parent : FS_ROOT, "", open_cb, NULL); return;
+    case DM_OPEN: filedlg(w, 0, M.kind ? FE(M.entry)->parent : user_dir(UD_MUSIC), "", open_cb, NULL); return;
     case DM_CLOSE: win_close(w); return;
     case DM_PLAY: toggle(); break;
     case DM_STOP: if (M.playing) toggle(); seek_ms(0); break;

@@ -1,0 +1,7 @@
+id          = pense-bete
+nom         = Pense-bête
+version     = 1.0.0
+auteur      = farfadet
+categorie   = bureautique
+description = Deuxième exemple du SDK : une liste de notes gardée d'un démarrage à l'autre.
+icone       = icone.png

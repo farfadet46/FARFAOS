@@ -1,4 +1,3 @@
-# FarfaOS 2 — version FarfaOS2 v01.030 (12/12/2026)
 
 Un projet de **farfadet**.
 

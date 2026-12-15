@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Génère icons.c : icônes RGBA originales (16, 24, 32 px) et pointeur de souris.
 Chaque icône est dessinée en 256x256 puis réduite (rendu lissé)."""
-import sys, math, os
+import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lzpack
 from PIL import Image, ImageDraw, ImageFont
@@ -421,6 +421,80 @@ def ic_mail(im):
     d.line([(216, 188), (152, 124)], fill=(255, 255, 255, 150), width=10)
 
 
+def ic_apps(im):
+    """Applications : quatre tuiles arrondies de couleur"""
+    shadow(im, (36, 36, 220, 220), 28)
+    cols = [((66, 133, 244, 255), (25, 103, 210, 255)), ((52, 168, 83, 255), (24, 128, 56, 255)),
+            ((251, 188, 5, 255), (234, 134, 0, 255)), ((234, 67, 53, 255), (197, 34, 31, 255))]
+    for k, (c1, c2) in enumerate(cols):
+        x, y = 36 + (k % 2) * 96, 36 + (k // 2) * 96
+        rounded(im, (x, y, x + 88, y + 88), 22, vgrad((89, 89), c1, c2))
+
+
+def crescent(im, cx, cy, r, cut, fill):
+    """croissant de lune : disque moins un disque décalé vers le haut à droite"""
+    m = Image.new('L', (S, S), 0)
+    d = ImageDraw.Draw(m)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+    d.ellipse((cx - r + cut, cy - r - cut * 0.6, cx + r + cut, cy + r - cut * 0.6), fill=0)
+    im.alpha_composite(Image.composite(Image.new('RGBA', (S, S), fill), Image.new('RGBA', (S, S), (0, 0, 0, 0)), m))
+
+
+def ic_lua(im):
+    """Atelier Lua (et fichiers .lua) : carré bleu nuit, croissant de lune et lignes de code"""
+    shadow(im, (28, 28, 228, 228), 40)
+    rounded(im, (28, 28, 228, 228), 40, vgrad((201, 201), (52, 84, 196, 255), (24, 36, 120, 255)))
+    crescent(im, 156, 96, 44, 30, (255, 214, 90, 255))
+    d = ImageDraw.Draw(im)
+    for k, (x, w) in enumerate(((60, 70), (84, 92), (84, 60), (60, 104))):
+        y = 132 + k * 22
+        d.rounded_rectangle((x, y, x + w, y + 11), 5, fill=(160, 200, 255, 255) if k != 1 else (255, 255, 255, 255))
+
+
+def ic_luaapp(im):
+    """icône par défaut d'une application écrite en Lua"""
+    shadow(im, (24, 24, 232, 232), 48)
+    rounded(im, (24, 24, 232, 232), 48, vgrad((209, 209), (132, 94, 247, 255), (82, 48, 182, 255)))
+    crescent(im, 120, 136, 70, 46, (255, 255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.ellipse((168, 62, 196, 90), fill=(255, 214, 90, 255))
+
+
+GLYPH = (176, 104, 0, 255)
+
+
+def ufolder(im, kind):
+    """dossier personnel : dossier jaune + pictogramme sur sa face avant"""
+    folder(im)
+    d = ImageDraw.Draw(im)
+    c = GLYPH
+    cx, cy = 128, 152
+    if kind == 'desk':                       # écran
+        d.rounded_rectangle((cx - 44, cy - 36, cx + 44, cy + 22), 8, outline=c, width=12)
+        d.rectangle((cx - 8, cy + 22, cx + 8, cy + 36), fill=c)
+        d.rounded_rectangle((cx - 30, cy + 32, cx + 30, cy + 44), 6, fill=c)
+    elif kind == 'docs':                     # page
+        d.rounded_rectangle((cx - 32, cy - 44, cx + 32, cy + 44), 8, outline=c, width=11)
+        for y in (-16, 4, 22):
+            d.rounded_rectangle((cx - 16, cy + y - 4, cx + 16, cy + y + 4), 4, fill=c)
+    elif kind == 'pics':                     # paysage
+        d.rounded_rectangle((cx - 48, cy - 38, cx + 48, cy + 38), 9, outline=c, width=11)
+        d.polygon([(cx - 36, cy + 28), (cx - 8, cy - 6), (cx + 14, cy + 28)], fill=c)
+        d.polygon([(cx, cy + 28), (cx + 20, cy + 4), (cx + 38, cy + 28)], fill=c)
+        d.ellipse((cx + 14, cy - 26, cx + 32, cy - 8), fill=c)
+    elif kind == 'music':                    # note
+        d.ellipse((cx - 40, cy + 8, cx - 8, cy + 36), fill=c)
+        d.rectangle((cx - 18, cy - 44, cx - 6, cy + 24), fill=c)
+        d.polygon([(cx - 18, cy - 46), (cx + 34, cy - 28), (cx + 34, cy - 10), (cx - 6, cy - 22)], fill=c)
+    elif kind == 'videos':                   # film + lecture
+        d.rounded_rectangle((cx - 48, cy - 34, cx + 48, cy + 34), 9, outline=c, width=11)
+        d.polygon([(cx - 14, cy - 18), (cx - 14, cy + 18), (cx + 18, cy)], fill=c)
+    elif kind == 'dl':                       # flèche vers le bas
+        d.rectangle((cx - 8, cy - 46, cx + 8, cy + 6), fill=c)
+        d.polygon([(cx - 30, cy - 6), (cx + 30, cy - 6), (cx, cy + 24)], fill=c)
+        d.rounded_rectangle((cx - 42, cy + 32, cx + 42, cy + 44), 6, fill=c)
+
+
 ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal), ('calc', ic_calc),
          ('settings', ic_settings), ('clock', ic_clock), ('info', ic_info), ('folder', ic_folder),
          ('doc', ic_doc), ('start', ic_start), ('power', ic_power), ('restart', ic_restart),
@@ -428,7 +502,9 @@ ICONS = [('files', ic_files), ('notepad', ic_notepad), ('terminal', ic_terminal)
          ('calendar', ic_calendar), ('trash', ic_trash), ('trash_full', ic_trash_full), ('image', ic_image),
          ('usb', ic_usb), ('drive', ic_drive), ('install', ic_install), ('web', ic_web),
          ('photos', ic_photos), ('media', ic_media), ('mines', ic_mines), ('g2048', ic_2048),
-         ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)]
+         ('snake', ic_snake), ('audio', ic_audio), ('video', ic_video), ('mail', ic_mail)] + \
+        [('f_' + k, (lambda k: lambda im: ufolder(im, k))(k)) for k in ('desk', 'docs', 'pics', 'music', 'videos', 'dl')] + \
+        [('apps', ic_apps), ('lua', ic_lua)]
 
 
 def to_bytes(im):
@@ -455,6 +531,9 @@ def cursor(scale):
 
 
 def main():
+    im = canvas()                            # icône par défaut des applications Lua (paquets de l'Atelier Lua)
+    ic_luaapp(im)
+    im.resize((64, 64), Image.LANCZOS).save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sdk', 'icone-lua.png'))
     out = ['/* icons.c - généré par tools/genicons.py : ne pas modifier */', '#include "gfx.h"']
     blob = bytearray()
     for name, fn in ICONS:
@@ -484,7 +563,9 @@ def main():
     out.append(f'    for (int i = 0; i < {n}; i++) {{ icon_tab[i][0] = p; p += 256; icon_tab[i][1] = p; p += 576; icon_tab[i][2] = p; p += 1024; }}')
     out.append('    for (int i = 0; i < 3; i++) { cursor_img[i] = p; p += 32 * 48; }')
     out.append('}')
+    out.append('extern int ext_ok;')
     out.append('const u32 *icon(int id, int size) {')
+    out.append('  if (id >= IC_EXT && ext_ok) return xapp_icon(id - IC_EXT, size);   /* applications installables */')
     out.append('  if (id < 0 || id >= IC_COUNT) id = 0;')
     out.append('  return icon_tab[id][size <= 16 ? 0 : (size <= 24 ? 1 : 2)];')
     out.append('}')

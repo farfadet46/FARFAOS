@@ -1112,7 +1112,7 @@ static void att_save(int i) {
     att_save_i = i;
     char u[200]; strlcpy(u, M.att[i].name, sizeof u);          /* noms de fichiers : code interne (Latin-1) */
     for (char *p = u; *p; p++) if (*p == '/' || *p == '\\' || *p == ':') *p = '_';
-    int d = fs_find(FS_ROOT, "Documents");
+    int d = user_dir(UD_DL);
     filedlg(M.win, 1, d < 0 ? FS_ROOT : d, u, att_save_cb, NULL);
 }
 

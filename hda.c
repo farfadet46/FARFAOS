@@ -27,6 +27,7 @@ static int custom_bits, custom_chans;
 static u32 wav_u32(const u8 *p);
 static u16 wav_u16(const u8 *p);
 int audio_volume = 80;                  /* 0 à 100 */
+int audio_mute;
 char audio_name[64] = "Aucune carte son prise en charge";
 static char log_buf[1024];
 static int log_len;
@@ -266,7 +267,7 @@ int audio_space(void) {                                 /* en échantillons sté
 }
 void audio_write(const s16 *lr, int frames) {
     if (!present) return;
-    int vol = audio_volume * audio_volume;              /* courbe plus naturelle */
+    int vol = audio_mute ? 0 : audio_volume * audio_volume;   /* courbe plus naturelle */
     for (int i = 0; i < frames * 2; i++) {
         int v = lr[i] * vol / 10000;
         *(s16 *)(ring + wr) = v;

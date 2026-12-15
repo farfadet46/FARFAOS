@@ -86,6 +86,7 @@ void kbd_scancode(u8 s) {                       /* aussi appelé par le clavier 
         return;
     }
     if (ext && k == 0x1C) { push(K_ENTER, 13); return; }
+    if (ext && k == 0x37) { push(K_PRINT, 0); return; }        /* Impr. écran */
     if (ext && k == 0x35) { push('/', '/'); return; }
 chr:
     if (k >= 0x60) return;

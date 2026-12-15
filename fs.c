@@ -214,8 +214,9 @@ static int format(void) {
     *(u32 *)(blk + 16) = nblk; *(u32 *)(blk + 20) = BS;
     *(u32 *)(blk + 24) = FS_DIRL; *(u32 *)(blk + 28) = FS_FATL; *(u32 *)(blk + 32) = FS_DATA;
     if (!disk_write(FS_SB, 1, blk)) return 0;
-    int b = fs_mkdir(FS_ROOT, "Bureau");
-    fs_mkdir(FS_ROOT, "Documents");
+    fs_ok = 1;
+    user_dirs_init();
+    int b = fs_find(FS_ROOT, "Bureau");
     if (b >= 0) {
         const char *txt =
             "Bienvenue dans FarfaOS 2 !\n\n"
@@ -246,9 +247,26 @@ int fs_mount(void) {
         hint = 1;
     }
     fs_ok = 1;
-    if (fs_find(FS_ROOT, "Bureau") < 0) fs_mkdir(FS_ROOT, "Bureau");
+    user_dirs_init();                    /* dossiers personnels manquants (anciennes installations) */
     return 1;
 }
+
+/* ---------- dossiers personnels ---------- */
+static const char *const ud_names[NUD] = { "Bureau", "Documents", "Images", "Musique", "Vid\xe9os", "T\xe9l\xe9""chargements" };
+const char *user_dir_name(int k) { return k >= 0 && k < NUD ? ud_names[k] : ""; }
+int user_dir(int k) {                    /* le dossier, recréé s'il a été supprimé ; la racine en dernier recours */
+    if (k < 0 || k >= NUD) return FS_ROOT;
+    int e = fs_find(FS_ROOT, ud_names[k]);
+    if (e >= 0 && !(FE(e)->flags & FS_F_DIR)) return FS_ROOT;
+    if (e < 0 && fs_ok) e = fs_mkdir(FS_ROOT, ud_names[k]);
+    return e < 0 ? FS_ROOT : e;
+}
+int user_dir_kind(int e) {
+    if (e < 0 || e == FS_ROOT || vfs_range(e) || !FE(e)->name[0] || FE(e)->parent != FS_ROOT || !(FE(e)->flags & FS_F_DIR)) return -1;
+    for (int k = 0; k < NUD; k++) if (!stricmp(FE(e)->name, ud_names[k])) return k;
+    return -1;
+}
+void user_dirs_init(void) { for (int k = 0; k < NUD; k++) if (fs_find(FS_ROOT, ud_names[k]) < 0) fs_mkdir(FS_ROOT, ud_names[k]); }
 
 u8 *fs_load(int idx, u32 limit, int *len) {
     fs_err = 0;
@@ -282,7 +300,13 @@ int fs_list(int dir, u16 *out, int max) {
         while (p > 0 && cmp_entries(out[p - 1], i) > 0) { out[p] = out[p - 1]; p--; }
         out[p] = i;
     }
-    if (dir == FS_ROOT) n += vfs_roots(out + n, max - n);   /* clés USB à la fin */
+    if (dir == FS_ROOT) {                           /* dossiers personnels en tête, dans leur ordre */
+        int k = 0;
+        for (int u = 0; u < NUD; u++)
+            for (int i = k; i < n; i++)
+                if (user_dir_kind(out[i]) == u) { u16 t = out[i]; memmove(out + k + 1, out + k, (i - k) * sizeof *out); out[k++] = t; break; }
+        n += vfs_roots(out + n, max - n);           /* clés USB à la fin */
+    }
     return n;
 }
 

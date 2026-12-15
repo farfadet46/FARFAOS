@@ -25,10 +25,16 @@ struct config {
     /* sons d'interface : activés par défaut, profil de tonalité (0 doux, 1 vif) */
     u8 ui_sounds, ui_sound_style;
     char ui_sound_wav[3][64];       /* WAV optionnel par type d’événement, chemin absolu */
+    /* réglages rapides (à côté de l'horloge) : luminosité baissée de qs_dim %, éclairage nocturne,
+     * ne pas déranger, réseau coupé, son coupé, volume (0 : 80 par défaut, sinon volume + 1) */
+    u8 qs_dim, qs_night, qs_dnd, qs_nonet, qs_mute, qs_vol;
 };
 extern struct config cfg;
 /* son (hda.c) */
-extern int audio_volume;
+extern int audio_volume, audio_mute;
+extern int net_off;                     /* réseau désactivé (réglages rapides) */
+void video_filter(int dim, int night);  /* luminosité baissée de dim %, éclairage nocturne */
+void notify(const char *t);             /* notification du système (masquée en mode Ne pas déranger) */
 extern char audio_name[64];
 void audio_init(void);
 int audio_present(void);
@@ -178,6 +184,8 @@ void inputbox_secret(struct window *owner, const char *title, const char *prompt
                      void (*cb)(int, const char *, void *), void *ctx);   /* saisie masquée */
 void inputbox(struct window *owner, const char *title, const char *prompt, const char *init,
               void (*cb)(int ok, const char *text, void *ctx), void *ctx);
+void inputbox_long(struct window *owner, const char *title, const char *prompt, const char *init,
+                   void (*cb)(int ok, const char *text, void *ctx), void *ctx);   /* texte jusqu'à 127 caractères */
 void filedlg(struct window *owner, int save, int dir, const char *name,
              void (*cb)(int ok, int dir, const char *name, void *ctx), void *ctx);
 
@@ -227,9 +235,31 @@ void ui_ledit(int x, int y, int w, int h, struct ledit *e, int focused);
 
 /* ---------- applications ---------- */
 enum { APP_FILES, APP_NOTEPAD, APP_PAINT, APP_TERM, APP_CALC, APP_CALENDAR, APP_CLOCK, APP_TASKMGR, APP_SETTINGS,
-       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, NAPPS, APP_DIALOG = 99 };
+       APP_INSTALL, APP_WEB, APP_PHOTOS, APP_MEDIA, APP_MINES, APP_2048, APP_SNAKE, APP_MAIL, APP_APPS, APP_LUAIDE, NAPPS, APP_DIALOG = 999 };   /* boîtes de dialogue : hors des numéros d'applications */
+/* Calculatrice, Horloge, Démineur, 2048 et Serpent sont devenues des applications installables :
+ * leurs anciens numéros (APP_CALC...) restent pour les épingles et le Terminal, et lancent l'application. */
 extern const char *app_names[NAPPS];
 extern const int app_icons[NAPPS];
+/* applications installables (mod_apps.c, module) : numéros APP_X0 + i, icônes IC_EXT + i */
+#define APP_X0 64
+#define XAPP_MAX 48
+#define NAPPS_ALL (APP_X0 + XAPP_MAX)
+const char *app_name(int a);            /* NULL si ce numéro n'est pas une application */
+int app_icon(int a);
+const char *app_moved(int a);           /* identifiant de l'application installable qui remplace a, ou NULL */
+struct xapp_pkg { const u8 *p; u32 n; };     /* applications intégrées (mod_apps_data.c, produit par build.sh) */
+void xapps_init(void);
+int xapp_n(void);
+const char *xapp_label(int i);          /* NULL si désinstallée */
+const char *xapp_ident(int i);          /* NULL aussi pour les essais de l'Atelier Lua */
+int xapp_listed(int i);                 /* à montrer dans le menu Démarrer et le gestionnaire */
+int xapp_category(int i);               /* 1 bureautique ... 5 système */
+int xapp_find(const char *id);
+void xapp_run(int i, int file);
+int xapp_for_file(int e);
+void xapp_install_prompt(int e);
+void apps_open(void);
+void luaide_open(int e);                /* Atelier Lua (module) : e = fichier .lua ou -1 */
 void app_launch(int app);
 void files_open(int dir);
 void notepad_open(int entry);           /* -1 = nouveau document */
@@ -257,7 +287,7 @@ void web_open(const char *url);
 /* éléments épinglés à la barre des tâches (pins.c) */
 #define PIN_MAX 16
 #define PIN_PATH 200
-enum { PIN_APP, PIN_FILE };
+enum { PIN_APP, PIN_FILE, PIN_XAPP };            /* PIN_XAPP : application installable (path = identifiant) */
 struct pin { u8 kind, app; char path[PIN_PATH]; int e; u32 at; };
 int pin_count(void);
 struct pin *pin_get(int i);
@@ -271,6 +301,7 @@ void pin_move(int from, int to);
 void entry_path(int e, char *out, int max);
 void taskbar_pin_toggle(int e);         /* épingler ou détacher un fichier ou un dossier */
 void taskbar_changed(void);
+int png_save(int dir, const char *name, const u32 *px, int w, int h);   /* module */
 int zip_extract(int zip, int parent, char *err);   /* mod_zip.c : nouveau dossier, ou -1 */
 int zip_create(int e, int dir, char *err);         /* « nom.zip » dans dir, ou -1 */
 void zip_prompt(int e);                             /* « Extraire tout ? » puis ouvre le dossier */
@@ -311,6 +342,12 @@ extern struct fs_entry *fs_dir;
 extern int fs_ok, fs_err;
 enum { E_OK, E_FULL, E_BIG, E_DISK, E_NF, E_EXIST, E_NOTEMPTY, E_NAME, E_SPACE, E_ISDIR, E_NOTDIR, E_LOOP, E_RO, E_NOMEM };
 int fs_mount(void);
+/* dossiers personnels, à la racine : créés au démarrage s'ils manquent */
+enum { UD_DESK, UD_DOCS, UD_PICS, UD_MUSIC, UD_VIDEOS, UD_DL, NUD };
+const char *user_dir_name(int k);       /* nom dans le système de fichiers */
+int user_dir(int k);                    /* son numéro (recréé si besoin) */
+int user_dir_kind(int e);               /* UD_... si e est un dossier personnel, sinon -1 */
+void user_dirs_init(void);
 int fs_find(int parent, const char *name);
 int fs_list(int dir, u16 *out, int max);        /* triés : dossiers puis noms */
 int fs_read(int idx, u8 *buf, u32 max);         /* renvoie la taille ou -1 */

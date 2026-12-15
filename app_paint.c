@@ -374,7 +374,7 @@ static void saveas_cb(int ok, int dir, const char *name, void *ctx) {
     if (save_to(dir, nm)) { update_title(); if (P.close_after) { P.close_after = 0; win_close(P.win); } }
 }
 static void save_as(void) {
-    int d = P.name[0] ? P.dir : fs_find(FS_ROOT, "Documents");
+    int d = P.name[0] ? P.dir : user_dir(UD_PICS);
     filedlg(P.win, 1, d < 0 ? FS_ROOT : d, P.name[0] ? P.name : "Sans titre.bmp", saveas_cb, NULL);
 }
 static void save(void) {
@@ -394,7 +394,7 @@ static void ask_cb(int r, void *ctx) {
     if (r == R_CANCEL) return;
     if (r == R_YES) { save(); if (P.mod) return; }
     if (pending == 1) { new_image(640, 480); update_title(); win_invalidate(P.win); }
-    else { int d = P.name[0] ? P.dir : fs_find(FS_ROOT, "Documents"); filedlg(P.win, 0, d < 0 ? FS_ROOT : d, "", open_cb, NULL); }
+    else { int d = P.name[0] ? P.dir : user_dir(UD_PICS); filedlg(P.win, 0, d < 0 ? FS_ROOT : d, "", open_cb, NULL); }
 }
 static void ask_then(int what) {
     pending = what;

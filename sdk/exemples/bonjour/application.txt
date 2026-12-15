@@ -1,0 +1,8 @@
+# Manifeste de l'application : voir farfapack.py pour la liste des clés
+id          = bonjour
+nom         = Bonjour
+version     = 1.0.0
+auteur      = farfadet
+categorie   = bureautique
+description = Premier exemple : une fenêtre, un texte et un bouton qui compte les clics.
+icone       = icone.png

@@ -801,7 +801,7 @@ static void dl_save_cb(int ok, int dir, const char *name, void *ctx) {
     if (ok && W.dl) {
         int e = fs_write(dir, name, W.dl, W.dl_len);
         if (e < 0) msgbox(W.win, "T\xc3\xa9l\xc3\xa9""chargement", fs_errmsg(fs_err), MB_OK, NULL, NULL);
-        else show_toast("Fichier enregistr\xc3\xa9");
+        else show_toast("T\xc3\xa9l\xc3\xa9""chargement termin\xc3\xa9");
     }
     kfree(W.dl); W.dl = NULL; W.dl_len = 0;
 }
@@ -866,10 +866,17 @@ static void go2(const char *u, const char *post, int add_hist) {
             W.dl_name[k] = 0;
             if (!k) strcpy(W.dl_name, "telechargement");
             kfree(W.dl); W.dl = r.body; W.dl_len = r.len; r.body = NULL;
-            char m[240]; sprintf(m, "Ce fichier (%s, %u Ko) ne peut pas \xc3\xaatre affich\xc3\xa9. Choisissez o\xc3\xb9 l'enregistrer.", r.type[0] ? r.type : "type inconnu", W.dl_len / 1024);
+            int d = user_dir(UD_DL);                               /* enregistré directement dans Téléchargements */
+            char un[80]; strlcpy(un, W.dl_name, sizeof un);
+            const char *dot = NULL; for (const char *p = W.dl_name; *p; p++) if (*p == '.') dot = p;
+            for (int i = 2; fs_find(d, un) >= 0 && i < 100; i++) {
+                int bl = dot ? dot - W.dl_name : (int)strlen(W.dl_name);
+                sprintf(un, "%.*s (%d)%s", MIN(bl, 60), W.dl_name, i, dot ? dot : "");
+            }
+            u32 kb = (W.dl_len + 1023) / 1024;
+            dl_save_cb(1, d, un, NULL);
+            char m[240]; sprintf(m, "Ce fichier (%s, %u Ko) ne peut pas \xc3\xaatre affich\xc3\xa9 : il a \xc3\xa9t\xc3\xa9 enregistr\xc3\xa9 dans T\xc3\xa9l\xc3\xa9""chargements sous le nom \xc2\xab %.60s \xc2\xbb.", r.type[0] ? r.type : "type inconnu", kb, un);
             show_message("T\xc3\xa9l\xc3\xa9""chargement", m);
-            int d = fs_find(FS_ROOT, "Documents");
-            filedlg(W.win, 1, d < 0 ? FS_ROOT : d, W.dl_name, dl_save_cb, NULL);
         } else {
             parse(r.body, r.len, html);
             if (strstr(t, "iso-8859") || strstr(t, "windows-125")) { free_page(); memset(&P, 0, sizeof P); parse(r.body, r.len, html); }
@@ -1297,7 +1304,7 @@ static void wb_cb(int id, void *ctx) {
     switch (id) {
     case WM_ADDR: k.ch = 'l'; k.mods = MOD_CTRL; key(W.win, &k); return;
     case WM_SAVEPAGE: {
-        int d = fs_find(FS_ROOT, "Documents");
+        int d = user_dir(UD_DL);
         char nm[64]; int j = 0;
         for (const char *p = W.title[0] ? W.title : "page"; *p && j < 40; p++) { u8 c = *p; if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c >= 0xC0) nm[j++] = c; }
         while (j && nm[j - 1] == ' ') j--;

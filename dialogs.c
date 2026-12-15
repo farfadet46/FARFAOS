@@ -188,24 +188,26 @@ static int ib_close(struct window *w) {
 static const struct winops ib_ops = { ib_draw, ib_mouse, ib_key, ib_close, NULL };
 
 static void inputbox_ex(struct window *owner, const char *title, const char *prompt, const char *init,
-                        void (*cb)(int, const char *, void *), void *ctx, int secret) {
+                        void (*cb)(int, const char *, void *), void *ctx, int secret, int max) {
     struct ibox *b = !iboxes[0].used ? &iboxes[0] : &iboxes[1];
     memset(b, 0, sizeof *b);
     b->used = 1;
     strlcpy(b->prompt, prompt, sizeof b->prompt);
-    b->e.max = secret ? 63 : FS_NAME - 1;
+    b->e.max = max ? max : secret ? 63 : FS_NAME - 1;
     b->e.secret = secret;
     ledit_set(&b->e, init ? init : "");
-    if (!secret) ledit_select_stem(&b->e);
+    if (!secret && !max) ledit_select_stem(&b->e);
     b->cb = cb; b->ctx = ctx; b->hover = b->press = -1;
     if (!make_modal(owner, title, IC_DOC, 440, TITLE_H + 180, &ib_ops, b)) { b->used = 0; if (cb) cb(0, "", ctx); }
 }
 void inputbox(struct window *owner, const char *title, const char *prompt, const char *init,
-              void (*cb)(int, const char *, void *), void *ctx) { inputbox_ex(owner, title, prompt, init, cb, ctx, 0); }
+              void (*cb)(int, const char *, void *), void *ctx) { inputbox_ex(owner, title, prompt, init, cb, ctx, 0, 0); }
+void inputbox_long(struct window *owner, const char *title, const char *prompt, const char *init,
+                   void (*cb)(int, const char *, void *), void *ctx) { inputbox_ex(owner, title, prompt, init, cb, ctx, 0, 127); }
 
 void inputbox_secret(struct window *owner, const char *title, const char *prompt,
                      void (*cb)(int, const char *, void *), void *ctx) {
-    inputbox_ex(owner, title, prompt, "", cb, ctx, 1);
+    inputbox_ex(owner, title, prompt, "", cb, ctx, 1, 0);
 }
 
 /* ---------- Ouvrir / Enregistrer sous ---------- */
@@ -221,6 +223,7 @@ struct fdlg {
 static struct fdlg fdlgs[1];
 #define FD_ROW 30
 #define FD_LIST_Y 52
+#define FD_SIDE 184                       /* volet : Ce PC et dossiers personnels */
 
 static void fd_refresh(struct fdlg *d) {
     d->n = fs_list(d->dir, d->items, FS_LISTMAX);
@@ -247,10 +250,19 @@ static void fd_draw(struct window *w) {
         }
         path[l] = 0;
     }
-    gfx_blit(icon(d->dir == FS_ROOT ? IC_FILES : IC_FOLDER, 16), 16, 16, x + 66, y + 16, 255);
+    gfx_blit(icon(d->dir == FS_ROOT ? IC_FILES : file_icon(d->dir), 16), 16, 16, x + 66, y + 16, 255);
+    for (int i = 0; i <= NUD; i++) {             /* volet */
+        int py = y + FD_LIST_Y + i * 34, pe = i ? user_dir(i - 1) : FS_ROOT;
+        if (py + 32 > y + FD_LIST_Y + fd_rows(w) * FD_ROW + 32) break;
+        int act = d->dir == pe;
+        if (act || d->hbtn == 20 + i) gfx_round(x + 8, py, FD_SIDE - 12, 32, 4, act ? T.sel : T.hover);
+        gfx_blit(icon(i ? IC_F_DESK + i - 1 : IC_FILES, 16), 16, 16, x + 18, py + 8, 255);
+        if (i) gfx_text_ul(&font_ui, x + 42, py + 8, T.text, FE(pe)->name, FD_SIDE - 52);
+        else gfx_text(&font_ui, x + 42, py + 8, T.text, "Ce PC");
+    }
     gfx_text_ul(&font_ui, x + 90, y + 16, T.text, path, cw - 110);
     /* liste */
-    int lx = x + 12, ly = y + FD_LIST_Y, lw = cw - 24, rows = fd_rows(w);
+    int lx = x + 12 + FD_SIDE, ly = y + FD_LIST_Y, lw = cw - 24 - FD_SIDE, rows = fd_rows(w);
     gfx_round(lx, ly, lw, rows * FD_ROW + 32, 4, T.dark ? HEX(0x1C1C1C) : HEX(0xFFFFFF));
     gfx_round_border(lx, ly, lw, rows * FD_ROW + 32, 4, T.card_border);
     gfx_text(&font_sm, lx + 44, ly + 9, T.text2, "Nom");
@@ -263,7 +275,7 @@ static void fd_draw(struct window *w) {
         if (i == d->sel) gfx_round(lx + 4, ry, lw - 8, FD_ROW - 2, 4, T.sel);
         else if (i == d->hover) gfx_round(lx + 4, ry, lw - 8, FD_ROW - 2, 4, T.hover);
         int dir = FE(e)->flags & 1;
-        gfx_blit(icon(dir ? IC_FOLDER : IC_DOC, 16), 16, 16, lx + 16, ry + 6, 255);
+        gfx_blit(icon(file_icon(e), 16), 16, 16, lx + 16, ry + 6, 255);
         gfx_text_ul(&font_ui, lx + 44, ry + 6, T.text, FE(e)->name, lw - 330);
         char s[32]; fs_fmt_date(e, s);
         gfx_text(&font_ui, lx + lw - 260, ry + 6, T.text2, s);
@@ -351,7 +363,11 @@ static int fd_mouse(struct window *w, int ev, int x, int y, int arg) {
     if (ui_hit(x, y, bx, by + 40, 110, 32)) hb = 1;
     if (ui_hit(x, y, bx + 118, by + 40, 110, 32)) hb = 2;
     if (d->save && ui_hit(x, y, 12, by + 40, 150, 32)) hb = 3;
-    if (ui_hit(x, y, 12, FD_LIST_Y + 32, cw - 24, rows * FD_ROW)) {
+    if (x >= 8 && x < FD_SIDE - 4 && y >= FD_LIST_Y) {
+        int i = (y - FD_LIST_Y) / 34;
+        if (i <= NUD && (y - FD_LIST_Y) % 34 < 32 && FD_LIST_Y + i * 34 + 32 <= FD_LIST_Y + rows * FD_ROW + 32) hb = 20 + i;
+    }
+    if (ui_hit(x, y, 12 + FD_SIDE, FD_LIST_Y + 32, cw - 24 - FD_SIDE, rows * FD_ROW)) {
         int r = (y - FD_LIST_Y - 32) / FD_ROW;
         if (d->top + r < d->n) hi = d->top + r;
     }
@@ -361,6 +377,7 @@ static int fd_mouse(struct window *w, int ev, int x, int y, int arg) {
                             for (int i = 0; i < d->n; i++) if (d->items[i] == from) fd_select(w, i); } return 1; }
         if (hb == 1) { fd_confirm(w); return 1; }
         if (hb == 2) { fd_finish(w, 0, d->dir, ""); return 0; }
+        if (hb >= 20) { fd_enter(d, hb == 20 ? FS_ROOT : user_dir(hb - 21)); return 1; }
         if (hb == 3) { inputbox(w, "Nouveau dossier", "Nom du dossier :", "Nouveau dossier", fd_newdir_cb, d); return 1; }
         if (hi >= 0) {
             fd_select(w, hi);
@@ -409,7 +426,7 @@ void filedlg(struct window *owner, int save, int dir, const char *name,
     ledit_set(&d->name, name ? name : "");
     if (save) ledit_select_stem(&d->name);
     fd_refresh(d);
-    d->win = make_modal(owner, save ? "Enregistrer sous" : "Ouvrir", IC_FILES, MIN(680, scr_w - 40),
+    d->win = make_modal(owner, save ? "Enregistrer sous" : "Ouvrir", IC_FILES, MIN(820, scr_w - 40),
                         MIN(500, scr_h - TASKBAR_H - 30), &fd_ops, d);
     if (!d->win) { d->used = 0; if (cb) cb(0, dir, "", ctx); }
 }

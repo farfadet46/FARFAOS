@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v02.037 (15/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.038 (15/12/2026)
 
 Un projet de **farfadet**.
 
@@ -11,7 +11,7 @@ La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), a
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
-La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés.
+La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -238,6 +238,7 @@ Dans QEMU, `lancer-farfaos.sh` utilise l'accélération KVM quand elle est dispo
   - Clic droit sur une icône de la barre : ouvrir (une nouvelle fenêtre pour une application), détacher, fermer les fenêtres de l'application ; pour un fichier, « Ouvrir l'emplacement ».
   - Tirer une icône le long de la barre la déplace ; la tirer vers le haut, hors de la barre, la détache.
   - **Win+1** à **Win+9** ouvrent les icônes de la barre dans l'ordre (touches de la rangée du haut).
+  - **Petits écrans** (netbooks en 1024 x 600 ou 800 x 480, par exemple) : les icônes ne passent jamais sous l'horloge et les réglages rapides. Elles se décalent vers la gauche, puis se resserrent ; s'il en reste trop, les dernières passent dans un bouton **»** qui les liste (il est mis en valeur quand la fenêtre active s'y trouve).
   - Un fichier épinglé est retenu par son chemin : s'il est déplacé, renommé, supprimé ou sur une clé retirée, son icône devient pâle (« introuvable ») et un clic propose de le détacher.
   - Paramètres > Barre des tâches : alignement au centre ou à gauche (le menu Démarrer suit), liste des éléments épinglés à ranger ou détacher, « Rétablir les icônes par défaut ». La liste est enregistrée dans un fichier caché et retrouvée au démarrage ; 16 éléments au plus (moins sur un petit écran).
 - **Menu Démarrer** : il s'ouvre avec la touche Windows ou avec Ctrl+Échap. À gauche, les catégories : Toutes (par ordre alphabétique), Bureautique, Multimédia, Internet, Jeux, Système et Récents (les derniers fichiers modifiés), avec leur nombre d'éléments. Passer la souris sur une catégorie l'affiche à droite ; les flèches ↑ et ↓ en changent aussi. Le bouton marche/arrêt propose Verrouiller, Redémarrer et Arrêter.

@@ -285,16 +285,39 @@ static void tb_build(void) {
 static int tb_count(void) { tb_build(); return tb_n; }
 static int tb_app(int i) { return (i > 0 && i < tb_n) ? tb_list[i] : -1; }   /* -2 : fichier ou dossier épinglé */
 static int tb_pinof(int i) { return (i > 0 && i < tb_n) ? tb_pin[i] : -1; }
-static int tb_x0(void) { return cfg.tb_left ? 8 : MAX(8, (scr_w - tb_count() * (TB_SLOT + 4)) / 2); }
-static void tb_slot(int i, int *x, int *y) { *x = tb_x0() + i * (TB_SLOT + 4); *y = scr_h - TASKBAR_H + 4; }
 #define QS_BW 96                                    /* bouton des réglages rapides : réseau, son, luminosité */
 #define QS_BX (scr_w - 114 - QS_BW)
+/* Les icônes ne doivent pas passer sous la zone de droite (presse-papiers, réglages rapides, horloge).
+ * Sur un petit écran (netbook 800 ou 1024 pixels de large), elles se resserrent ; s'il en reste
+ * trop, les dernières passent dans un bouton « » » qui les liste. */
+#define TB_MINP 36                                  /* pas minimal entre deux icônes */
+#define TB_MORE 104                                 /* numéro du bouton « » » pour tb_at() */
+static int tb_pitch = TB_SLOT + 4, tb_shown, tb_more, tb_xs;
+static int tb_right(void) { return (cfg.clip_off ? QS_BX : QS_BX - 44) - 8; }
+static void tb_geom(void) {
+    int n = tb_count(), avail = tb_right() - 8;
+    tb_pitch = TB_SLOT + 4; tb_shown = n; tb_more = 0;
+    if (n * tb_pitch > avail) tb_pitch = MAX(TB_MINP, avail / MAX(n, 1));
+    if (n * tb_pitch > avail) { tb_more = 1; tb_shown = MAX(1, avail / tb_pitch - 1); }
+    int w = (tb_shown + tb_more) * tb_pitch;
+    tb_xs = cfg.tb_left ? 8 : (scr_w - w) / 2;
+    if (tb_xs + w > tb_right()) tb_xs = tb_right() - w;
+    if (tb_xs < 8) tb_xs = 8;
+}
+#define TB_SW (tb_pitch - 4)                        /* largeur d'un emplacement */
+static int tb_x0(void) { tb_geom(); return tb_xs; }
+static void tb_slot(int i, int *x, int *y) {        /* i = TB_MORE : le bouton « » » */
+    tb_geom();
+    *x = tb_xs + (i == TB_MORE ? tb_shown : i) * tb_pitch; *y = scr_h - TASKBAR_H + 4;
+}
 static int tb_at(int mx, int my) {
     if (my < scr_h - TASKBAR_H) return -1;
-    for (int i = 0; i < tb_count(); i++) {
+    tb_geom();
+    for (int i = 0; i < tb_shown; i++) {
         int x, y; tb_slot(i, &x, &y);
-        if (ui_hit(mx, my, x, y, TB_SLOT, 40)) return i;
+        if (ui_hit(mx, my, x, y, TB_SW, 40)) return i;
     }
+    if (tb_more) { int x, y; tb_slot(TB_MORE, &x, &y); if (ui_hit(mx, my, x, y, TB_SW, 40)) return TB_MORE; }
     if (mx >= scr_w - 110 && mx < scr_w - 8) return 100;       /* horloge */
     if (mx >= QS_BX && mx < QS_BX + QS_BW) return 103;         /* réglages rapides */
     if (!cfg.clip_off && mx >= QS_BX - 44 && mx < QS_BX - 4) return 102;   /* historique du presse-papiers */
@@ -721,7 +744,16 @@ static void draw_taskbar(void) {
     else { gfx_copy_from(wall_blur, 0, y0, scr_w, TASKBAR_H); gfx_blur(0, y0, scr_w, TASKBAR_H, 12); }
     gfx_fill(0, y0, scr_w, TASKBAR_H, T.taskbar);
     gfx_fill(0, y0, scr_w, 1, T.dark ? RGBA(255, 255, 255, 18) : RGBA(0, 0, 0, 18));
-    for (int i = 0; i < tb_count(); i++) {
+    tb_geom();
+    if (tb_more) {                                   /* « » » : les icônes qui ne tiennent pas */
+        int x, y; tb_slot(TB_MORE, &x, &y);
+        int act = 0;
+        for (int i = tb_shown; i < tb_n; i++) { int a = tb_app(i); if (a >= 0 && focus && focus->app == a) act = 1; }
+        if (tb_hover == TB_MORE || act) gfx_round(x, y, TB_SW, 40, 4, T.dark ? RGBA(255, 255, 255, 22) : RGBA(255, 255, 255, 150));
+        ui_glyph_chevron(x + TB_SW / 2 - 4, y + 20, 0, T.text);
+        ui_glyph_chevron(x + TB_SW / 2 + 3, y + 20, 0, T.text);
+    }
+    for (int i = 0; i < tb_shown; i++) {
         int x, y; tb_slot(i, &x, &y);
         int app = tb_app(i), fe = -1, alpha = 255;
         int ic = i == 0 ? IC_START : app >= 0 ? app_icon(app) : IC_DOC;
@@ -733,12 +765,12 @@ static void draw_taskbar(void) {
             if (tbd_out) continue;
             active = 1;
         }
-        if (tb_hover == i || active) gfx_round(x, y, TB_SLOT, 40, 4, tb_hover == i ? (T.dark ? RGBA(255, 255, 255, 22) : RGBA(255, 255, 255, 150)) : (T.dark ? RGBA(255, 255, 255, 14) : RGBA(255, 255, 255, 110)));
-        if (tb_hover == i || active) gfx_round_border(x, y, TB_SLOT, 40, 4, T.dark ? RGBA(255, 255, 255, 12) : RGBA(0, 0, 0, 10));
-        gfx_blit(icon(ic, 24), 24, 24, x + 10, y + 7 - (mouse_btn && tb_hover == i ? -1 : 0), alpha);
+        if (tb_hover == i || active) gfx_round(x, y, TB_SW, 40, 4, tb_hover == i ? (T.dark ? RGBA(255, 255, 255, 22) : RGBA(255, 255, 255, 150)) : (T.dark ? RGBA(255, 255, 255, 14) : RGBA(255, 255, 255, 110)));
+        if (tb_hover == i || active) gfx_round_border(x, y, TB_SW, 40, 4, T.dark ? RGBA(255, 255, 255, 12) : RGBA(0, 0, 0, 10));
+        gfx_blit(icon(ic, 24), 24, 24, x + (TB_SW - 24) / 2, y + 7 - (mouse_btn && tb_hover == i ? -1 : 0), alpha);
         if (running) {
             int pw = active ? 16 : 6;
-            gfx_round(x + (TB_SLOT - pw) / 2, y + 36, pw, 3, 1, active ? T.accent : T.text3);
+            gfx_round(x + (TB_SW - pw) / 2, y + 36, pw, 3, 1, active ? T.accent : T.text3);
         }
     }
     /* horloge et date */
@@ -785,7 +817,7 @@ static void draw_tooltip(void) {
     if (app == -2 && pin_resolve(tb_pinof(tb_hover)) < 0) { sprintf(buf, "%.90s (introuvable)", s); s = buf; }
     int x, y; tb_slot(tb_hover, &x, &y);
     int w = text_w(&font_ui, s) + 20;
-    int tx = CLAMP(x + TB_SLOT / 2 - w / 2, 4, scr_w - w - 4), ty = y - 40;
+    int tx = CLAMP(x + TB_SW / 2 - w / 2, 4, scr_w - w - 4), ty = y - 40;
     gfx_shadow(tx, ty, w, 30, 4, 10, 50);
     gfx_round(tx, ty, w, 30, 4, T.dark ? HEX(0x2B2B2B) : HEX(0xF9F9F9));
     gfx_round_border(tx, ty, w, 30, 4, T.border);
@@ -1471,6 +1503,19 @@ static void tb_click(int s) {
     if (a >= 0) taskbar_activate(a);
     else if (a == -2) pin_open(tb_pinof(s));
 }
+static struct menu_item more_items[24];
+static void more_cb(int id, void *ctx) { (void)ctx; if (id >= 40 && id - 40 < tb_count()) tb_click(id - 40); }
+static void tb_more_menu(void) {
+    tb_geom();
+    int n = 0;
+    for (int i = tb_shown; i < tb_n && n < 24; i++) {
+        int a = tb_app(i);
+        const char *l = a >= 0 ? app_name(a) : pin_label(tb_pinof(i));
+        more_items[n++] = (struct menu_item){ l, 40 + i, 0 };
+    }
+    int x, y; tb_slot(TB_MORE, &x, &y);
+    menu_open(MAX(4, x - 120), scr_h - TASKBAR_H - 4, more_items, n, more_cb, NULL);
+}
 /* clic droit sur une icône de la barre */
 static struct menu_item tbm_items[6];
 static char tbm_name[64];
@@ -1730,7 +1775,7 @@ static void on_move(void) {
             tbd_inval();
             tbd_out = mouse_y < scr_h - TASKBAR_H - 24;
             if (!tbd_out) {
-                int t = CLAMP((mouse_x - tb_x0()) / (TB_SLOT + 4), 1, pin_count());
+                int t = CLAMP((mouse_x - tb_x0()) / tb_pitch, 1, MIN(pin_count(), MAX(1, tb_shown - 1)));
                 if (t != tbd_slot) { pin_move(tbd_slot - 1, t - 1); tbd_slot = t; }
             }
             tb_hover = tbd_out ? -1 : tbd_slot;
@@ -1866,6 +1911,7 @@ static void on_down(int right) {
         if (th < 0) return;
     }
     if (right && th > 0 && th < 100) { tb_slot_menu(th); return; }
+    if (right && th == TB_MORE) { tb_more_menu(); return; }
     if (right && mouse_y >= scr_h - TASKBAR_H) { menu_open(mouse_x, scr_h - TASKBAR_H - 44, tb_menu, 1, tb_menu_cb, NULL); return; }
     if (th >= 0) {
         if (right) return;
@@ -1873,6 +1919,7 @@ static void on_down(int right) {
         else if (th == 100) calendar_open();
         else if (th == 102) clip_panel_toggle();
         else if (th == 103) { if (cp_open) clip_panel_toggle(); qs_open = 1; qs_hover = -1; qs_inval(); }
+        else if (th == TB_MORE) tb_more_menu();
         else if (th == 101) { for (int i = 0; i < nz; i++) if (!zord[i]->min && !zord[i]->modal) win_minimize(zord[i]); }
         else { tbd_slot = th; tbd_on = tbd_out = 0; tbd_x0 = mouse_x; tbd_y0 = mouse_y; }   /* traité au relâchement */
         return;

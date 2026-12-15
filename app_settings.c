@@ -611,9 +611,9 @@ static int page_sounds(int x, int y, int w) {
     reg(900, x + w - 70, y + 14, 60, 36);
     y += 102;
     ui_card(x, y, w, 86);
-    card_text(x + 18, y + 10, "Style", cfg.ui_sound_style ? "Vif" : "Doux");
-    ui_button(x + w - 236, y + 26, 104, 32, "Doux", hv(901)); reg(901, x + w - 236, y + 26, 104, 32);
-    ui_button(x + w - 124, y + 26, 104, 32, "Vif", hv(902)); reg(902, x + w - 124, y + 26, 104, 32);
+    card_text(x + 18, y + 10, "Style", cfg.ui_sound_style ? "Chaleureux" : "Clair");
+    ui_button(x + w - 236, y + 26, 104, 32, "Clair", hv(901)); reg(901, x + w - 236, y + 26, 104, 32);
+    ui_button(x + w - 124, y + 26, 104, 32, "Chaleureux", hv(902)); reg(902, x + w - 124, y + 26, 104, 32);
     y += 100;
     ui_card(x, y, w, 70);
     card_text(x + 18, y + 10, "Aperçu", "Tester le son sélectionné.");

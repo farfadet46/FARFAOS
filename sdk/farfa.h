@@ -15,7 +15,7 @@
 #ifndef FARFA_H
 #define FARFA_H
 
-#define FARFA_API_VERSION 3                   /* 2 : ressources (v02.039) ; 3 : kit jeux (v02.040) */
+#define FARFA_API_VERSION 4                   /* 2 : ressources (v02.039) ; 3 : kit jeux (v02.040) ; 4 : JSON (v02.041) */
 
 typedef unsigned int couleur;                 /* 0xAARRGGBB */
 #define RVB(r, v, b)      (0xFF000000u | ((unsigned)(r) << 16) | ((unsigned)(v) << 8) | (unsigned)(b))
@@ -88,6 +88,19 @@ typedef struct {
     couleur champ, bordure_champ;             /* zones de saisie */
     couleur controle, controle_survol, controle_appui, bordure_controle, accent_appui;   /* boutons */
 } Theme;
+
+/* ---------- JSON (API 4) ---------- */
+enum { JSON_NUL, JSON_FAUX, JSON_VRAI, JSON_NOMBRE, JSON_TEXTE, JSON_TABLEAU, JSON_OBJET };
+typedef struct Json {
+    int type;                                 /* JSON_... */
+    double nombre;                            /* JSON_NOMBRE (1 pour JSON_VRAI) */
+    long long entier; int est_entier;         /* nombre entier écrit sans point : valeur exacte */
+    char *texte;                              /* JSON_TEXTE : UTF-8 terminé par 0 */
+    int n;                                    /* éléments d'un tableau ou d'un objet ; longueur d'un texte */
+    struct Json **elements;                   /* JSON_TABLEAU et JSON_OBJET : elements[0 .. n-1] */
+    char **cles;                              /* JSON_OBJET : cles[i] est le nom de elements[i] */
+    int capacite;                             /* interne */
+} Json;
 
 /* Ce que FarfaOS appelle dans votre application (laissez NULL ce qui ne sert pas) */
 typedef struct {
@@ -248,6 +261,21 @@ typedef struct farfa_api {
     int (*grand_texte)(int x, int y, couleur c, const char *s, int taille, int style);
     int (*grand_texte_largeur)(const char *s, int taille, int style);
     int (*grand_texte_hauteur)(int taille, int style);
+
+    /* ---------- API 4 (FarfaOS v02.041) : JSON ---------- */
+    /* lire : taille -1 = jusqu'au zéro final ; NULL si le texte est incorrect, avec la raison en
+     * français dans erreur (« JSON, ligne 3, colonne 12 : virgule ou } attendue »). À libérer. */
+    Json *(*json_lire)(const char *texte, int taille, char *erreur, int taille_erreur);
+    void (*json_liberer)(Json *j);
+    Json *(*json_champ)(const Json *objet, const char *cle);   /* NULL si absent */
+    /* écrire : texte à libérer (liberer) ; indentation : espaces par niveau, 0 = sur une ligne */
+    char *(*json_ecrire)(const Json *j, int indentation);
+    /* construire : json_ajouter donne la valeur au conteneur (qui la libérera) ; cle ignorée pour un tableau */
+    Json *(*json_nouveau)(int type);                          /* JSON_NUL, _VRAI, _FAUX, _TABLEAU, _OBJET */
+    Json *(*json_nombre)(double v);
+    Json *(*json_entier)(long long v);
+    Json *(*json_texte)(const char *s);
+    int (*json_ajouter)(Json *conteneur, const char *cle, Json *valeur);   /* 0, ou -1 si impossible */
 } FarfaAPI;
 #define SPRITE_MIROIR_H 1                     /* drapeaux de sprite() */
 #define SPRITE_MIROIR_V 2

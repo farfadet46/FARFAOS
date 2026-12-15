@@ -21,7 +21,7 @@ application.txt contient des lignes « cle = valeur » :
     description = Une phrase qui dit à quoi elle sert.
     icone       = icone.png         (facultatif : image PNG, carrée de préférence, 32x32 ou plus)
     extensions  = txt,md            (facultatif : fichiers que l'application sait ouvrir)
-    api         = 3                 (facultatif : version de l'API demandée ; 3 pour le kit jeux)
+    api         = 3                 (facultatif : version de l'API demandée ; 3 kit jeux, 4 JSON)
     ressources  = ressources        (facultatif : dossier dont les fichiers sont rangés dans le paquet ;
                                      l'application les lit avec farfa->ressource("images/heros.png", &n))
 
@@ -227,11 +227,13 @@ def main():
         try:
             api = max(api, int(m['api']))
         except ValueError:
-            erreur('« api » doit être un nombre (1, 2 ou 3)')
-        if not 1 <= api <= 3:
-            erreur('« api » : 1, 2 ou 3')
+            erreur('« api » doit être un nombre (1 à 4)')
+        if not 1 <= api <= 4:
+            erreur('« api » : 1 à 4')
     if lua and any(w in code for w in KIT_JEUX):    # le kit jeux demande l'API 3 (FarfaOS v02.040)
         api = 3
+    if lua and b'json.' in code:                    # JSON : API 4 (FarfaOS v02.041)
+        api = 4
     struct.pack_into('<HHII', h, 4, 2 if lua else 1, 512, api, numero(m['version']))
     h[16:48] = champ(ident, 32, 'id')
     h[48:96] = champ(m['nom'], 48, 'nom')

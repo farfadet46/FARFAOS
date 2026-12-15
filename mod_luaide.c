@@ -91,7 +91,7 @@ static void l1_to_utf8z(const char *s, char *o, int max) {
 /* ---------- lignes et coloration ---------- */
 static const char *const kws[] = { "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
     "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", NULL };
-static const char *const libs[] = { "fenetre", "dessin", "fichier", "champ", "image", "temps", "son", "presse_papiers", "reglage", "ressource", "clavier",
+static const char *const libs[] = { "fenetre", "dessin", "fichier", "champ", "image", "temps", "son", "presse_papiers", "reglage", "ressource", "clavier", "json",
     "systeme", "theme", "rvb", "message", "saisie", "choisir_fichier", "notification", "nouveau_lancement", "print", "math",
     "string", "table", "utf8", "coroutine", "pairs", "ipairs", "tostring", "tonumber", "type", "pcall", "xpcall", "error",
     "select", "assert", "setmetatable", "getmetatable", "rawget", "rawset", "rawequal", "rawlen", "next", "load",
@@ -905,7 +905,7 @@ static void props_open(void) {
 static const char *const help[] = {
     "#Atelier Lua",
     "Un programme Lua devient une application FarfaOS : F5 l'essaie, \xc2\xab Cr\xc3\xa9""er l'application \xc2\xbb en fait un fichier .fapp",
-    "que l'on partage (cl\xc3\xa9 USB, courrier...) et qui s'installe d'un double-clic. Menu Exemples : six programmes complets.",
+    "que l'on partage (cl\xc3\xa9 USB, courrier...) et qui s'installe d'un double-clic. Menu Exemples : sept programmes complets.",
     "Attention : comme toutes les applications FarfaOS, un programme Lua peut lire et modifier vos fichiers.",
     "#Fen\xc3\xaatres",
     ">local f = fenetre.ouvrir(\"Titre\", largeur, hauteur)",
@@ -953,6 +953,11 @@ static const char *const help[] = {
     ">img:dessiner(function() dessin.rect(...) end)   -- dessiner dans une image (d\xc3\xa9""cor pr\xc3\xa9par\xc3\xa9 une fois)",
     ">dessin.grand_texte(x, y, texte, taille, c, \"serif gras\") -> x   dessin.grand_texte_centre(x, y, l, texte, taille, c, style)",
     "Styles : \"sans\", \"serif\", \"mono\", avec \" gras\" ; tailles 6 \xc3\xa0 200. Jusqu'\xc3\xa0 12 sons en m\xc3\xaame temps, plus la musique.",
+    "#JSON",
+    ">local t, err = json.lire(texte)   -- table Lua, ou nil et l'erreur (\"JSON, ligne 3, colonne 12 : ...\")",
+    ">json.ecrire(t, 2) -> texte (2 : indent\xc3\xa9 de 2 espaces ; rien : sur une ligne)   json.nul : la valeur null",
+    ">json.tableau({}) -> [ ]   json.objet({}) -> { }   (une table vide s'\xc3\xa9""crit { } sinon)",
+    "Exemple : Carnet d'adresses (menu Exemples), enregistr\xc3\xa9 en JSON dans le dossier \"donnees\".",
     "#Bo\xc3\xaetes de dialogue (la r\xc3\xa9ponse arrive dans une fonction)",
     ">f:message(titre, texte, \"oui_non\", function(r) ... end)   -- r : \"oui\", \"non\", \"annuler\"",
     ">f:saisie(titre, invite, defaut, function(texte) ... end)   -- texte nil si Annuler",

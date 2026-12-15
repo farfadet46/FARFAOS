@@ -18,7 +18,7 @@ Deux façons d'écrire une application :
 | `farfapack.py` | Fabrique le `.fapp` (manifeste, icône, programme) et vérifie le programme. |
 | `exemples/bonjour` | Premier exemple : une fenêtre et un bouton. |
 | `exemples/pense-bete` | Zone de saisie, liste, fichier, menu du clic droit. |
-| `exemples-lua/` | Six programmes Lua : Bonjour, Ardoise, Balles, Horloge, Devine le nombre, Mémo. |
+| `exemples-lua/` | Sept programmes Lua : Bonjour, Ardoise, Balles, Horloge, Devine le nombre, Mémo, Carnet d'adresses (JSON). |
 | `exemples-ressources/attrape-etoiles` | Un petit jeu Lua complet : ressources (images, sons, musique, niveaux) et kit jeux. |
 | `icone-lua.png` | Icône des applications Lua qui n'en donnent pas. |
 
@@ -100,4 +100,35 @@ sur 4 octets ; sa position et sa taille sont dans l'en-tête (octets 500 à 507)
 - Un programme Lua qui emploie ces fonctions demande l'API 3 : l'Atelier et `farfapack.py` le
   détectent. En C, ajoutez `api = 3` dans `application.txt` : un FarfaOS trop ancien refuse alors
   proprement l'application au lieu de planter.
+
+## JSON (API 4, FarfaOS v02.041)
+
+```lua
+local t, err = json.lire('{"nom": "Café", "notes": [12.5, 15, null]}')
+print(t.nom, t.notes[1], t.notes[3] == json.nul)       --> Café  12.5  true
+local texte = json.ecrire(t, 2)                         -- indenté de 2 espaces (rien : sur une ligne)
+```
+
+- Les objets deviennent des tables à clés, les tableaux des tables 1, 2, 3… ; `null` devient
+  `json.nul` (la clé ou la place est gardée). Les tables lues gardent leur genre : un `[]` ou un `{}`
+  vide se réécrit pareil. Pour une table que vous créez : `json.tableau({})`, `json.objet({})`.
+- À l'écriture, les clés d'un objet sont triées (le même contenu donne toujours le même texte) ;
+  une table qui se contient elle-même, une fonction ou un nombre infini donnent une erreur claire.
+- Les entiers écrits sans point restent exacts sur 64 bits (identifiants) ; `\uXXXX` devient de l'UTF-8.
+- Lecture stricte (RFC 8259) : pas de virgule finale, pas de commentaire ; l'erreur donne la ligne
+  et la colonne.
+
+En C, `farfa->json_lire(texte, -1, erreur, sizeof erreur)` donne un arbre `Json` (type, nombre,
+texte, éléments, clés) ; `json_champ(objet, "nom")`, `json_ecrire(j, 2)` (texte à libérer),
+`json_nouveau`, `json_nombre`, `json_entier`, `json_texte`, `json_ajouter`, `json_liberer`.
+Ajoutez `api = 4` dans `application.txt`.
+
+```c
+char err[160];
+Json *j = farfa->json_lire(texte, -1, err, sizeof err);
+if (!j) { farfa->notification(err); return; }
+Json *nom = farfa->json_champ(j, "nom");
+if (nom && nom->type == JSON_TEXTE) farfa->notification(nom->texte);
+farfa->json_liberer(j);
+```
 

@@ -794,6 +794,158 @@ static int l_grand_texte_centre(lua_State *L) {     /* dessin.grand_texte_centre
 static int l_largeur_grand(lua_State *L) { lua_pushinteger(L, F->grand_texte_largeur(luaL_tolstring(L, 1, NULL), geti(L, 2), style_of(L, 3))); return 1; }
 static int l_hauteur_grand(lua_State *L) { lua_pushinteger(L, F->grand_texte_hauteur(geti(L, 1), style_of(L, 2))); return 1; }
 
+/* ---------- JSON ---------- */
+/* json.nul : valeur null (garde la clé dans un objet, la place dans un tableau) ; les tables lues
+ * portent une marque (métatable) « tableau » ou « objet » pour être réécrites pareil, même vides */
+static void push_json(lua_State *L, const Json *j, int depth) {
+    luaL_checkstack(L, 6, "JSON trop profond");
+    switch (j->type) {
+    case JSON_NUL: lua_getfield(L, LUA_REGISTRYINDEX, "FarfaJsonNul"); break;
+    case JSON_VRAI: lua_pushboolean(L, 1); break;
+    case JSON_FAUX: lua_pushboolean(L, 0); break;
+    case JSON_NOMBRE: if (j->est_entier) lua_pushinteger(L, j->entier); else lua_pushnumber(L, j->nombre); break;
+    case JSON_TEXTE: lua_pushlstring(L, j->texte, j->n); break;
+    case JSON_TABLEAU:
+        lua_createtable(L, j->n, 0);
+        for (int i = 0; i < j->n; i++) { push_json(L, j->elements[i], depth + 1); lua_rawseti(L, -2, i + 1); }
+        luaL_setmetatable(L, "FarfaJsonTableau");
+        break;
+    default:
+        lua_createtable(L, 0, j->n);
+        for (int i = 0; i < j->n; i++) { push_json(L, j->elements[i], depth + 1); lua_setfield(L, -2, j->cles[i]); }
+        luaL_setmetatable(L, "FarfaJsonObjet");
+    }
+}
+static int l_json_lire(lua_State *L) {              /* json.lire(texte) -> valeur ou nil, erreur */
+    size_t n; const char *t = luaL_checklstring(L, 1, &n);
+    char err[160];
+    Json *j = F->json_lire(t, (int)n, err, sizeof err);
+    if (!j) { lua_pushnil(L); lua_pushstring(L, err); return 2; }
+    push_json(L, j, 0);                             /* une erreur de mémoire Lua ici fuirait l'arbre : rare */
+    F->json_liberer(j);
+    return 1;
+}
+static int is_mark(lua_State *L, int i, const char *mt) {
+    if (!lua_getmetatable(L, i)) return 0;
+    luaL_getmetatable(L, mt);
+    int r = lua_rawequal(L, -1, -2);
+    lua_pop(L, 2);
+    return r;
+}
+static Json *to_json(lua_State *L, int i, int depth, const char **err);
+static int key_cmp(const char *a, const char *b) { return strcmp(a, b); }
+static Json *to_json(lua_State *L, int i, int depth, const char **err) {
+    i = lua_absindex(L, i);
+    if (depth > 200) { *err = "tables imbriqu\xc3\xa9""es trop profond\xc3\xa9ment (une table se contient elle-m\xc3\xaame ?)"; return NULL; }
+    switch (lua_type(L, i)) {
+    case LUA_TNIL: case LUA_TNONE: return F->json_nouveau(JSON_NUL);
+    case LUA_TBOOLEAN: return F->json_nouveau(lua_toboolean(L, i) ? JSON_VRAI : JSON_FAUX);
+    case LUA_TNUMBER:
+        if (lua_isinteger(L, i)) return F->json_entier(lua_tointeger(L, i));
+        { double v = lua_tonumber(L, i); if (v != v || v - v != 0) { *err = "nombre impossible en JSON (infini ou NaN)"; return NULL; } return F->json_nombre(v); }
+    case LUA_TSTRING: { size_t n; const char *s = lua_tolstring(L, i, &n); (void)n; return F->json_texte(s); }
+    case LUA_TUSERDATA:
+        lua_getfield(L, LUA_REGISTRYINDEX, "FarfaJsonNul");
+        if (lua_rawequal(L, -1, i)) { lua_pop(L, 1); return F->json_nouveau(JSON_NUL); }
+        lua_pop(L, 1);
+        /* fallthrough */
+    default:
+        if (lua_type(L, i) != LUA_TTABLE) { *err = "valeur impossible en JSON (fonction, image...)"; return NULL; }
+    }
+    luaL_checkstack(L, 8, "JSON trop profond");
+    lua_Integer n = (lua_Integer)lua_rawlen(L, i);
+    int count = 0, arr;
+    lua_pushnil(L);
+    while (lua_next(L, i)) { count++; lua_pop(L, 1); }
+    if (is_mark(L, i, "FarfaJsonTableau")) arr = 1;
+    else if (is_mark(L, i, "FarfaJsonObjet")) arr = 0;
+    else arr = count > 0 && count == n;             /* clés 1..n : tableau ; vide : objet {} */
+    Json *j = F->json_nouveau(arr ? JSON_TABLEAU : JSON_OBJET);
+    if (!j) { *err = "m\xc3\xa9moire insuffisante"; return NULL; }
+    if (arr) {
+        for (lua_Integer k = 1; k <= n; k++) {
+            lua_rawgeti(L, i, k);
+            Json *v = to_json(L, -1, depth + 1, err);
+            lua_pop(L, 1);
+            if (!v || F->json_ajouter(j, NULL, v) < 0) { if (v) F->json_liberer(v); F->json_liberer(j); if (!*err) *err = "m\xc3\xa9moire insuffisante"; return NULL; }
+        }
+        return j;
+    }
+    /* objet : clés triées (texte identique d'une fois sur l'autre) */
+    char **keys = count ? F->allouer(count * sizeof *keys) : NULL;
+    if (count && !keys) { F->json_liberer(j); *err = "m\xc3\xa9moire insuffisante"; return NULL; }
+    int nk = 0;
+    lua_pushnil(L);
+    while (lua_next(L, i)) {
+        lua_pop(L, 1);
+        if (lua_type(L, -1) != LUA_TSTRING && lua_type(L, -1) != LUA_TNUMBER) {
+            for (int k = 0; k < nk; k++) F->liberer(keys[k]);
+            F->liberer(keys); F->json_liberer(j); lua_pop(L, 1);
+            *err = "cl\xc3\xa9 d'objet impossible en JSON (texte ou nombre attendu)"; return NULL;
+        }
+        lua_pushvalue(L, -1);
+        size_t l; const char *ks = lua_tolstring(L, -1, &l);   /* copie : tolstring sur un nombre le change */
+        char *c = F->allouer(l + 1);
+        if (c) { memcpy(c, ks, l); c[l] = 0; keys[nk++] = c; }
+        lua_pop(L, 1);
+    }
+    for (int a = 1; a < nk; a++) { char *t = keys[a]; int b = a; while (b > 0 && key_cmp(keys[b - 1], t) > 0) { keys[b] = keys[b - 1]; b--; } keys[b] = t; }
+    for (int k = 0; k < nk; k++) {
+        lua_getfield(L, i, keys[k]);
+        if (lua_isnil(L, -1)) { lua_pop(L, 1); lua_Integer v; const char *q = keys[k]; v = 0; int ok = *q != 0;   /* clé numérique */
+            for (; *q && ok; q++) { if (*q < '0' || *q > '9') ok = 0; else v = v * 10 + (*q - '0'); }
+            if (ok) lua_rawgeti(L, i, v); else lua_pushnil(L); }
+        Json *v = to_json(L, -1, depth + 1, err);
+        lua_pop(L, 1);
+        if (!v || F->json_ajouter(j, keys[k], v) < 0) {
+            if (v) F->json_liberer(v);
+            for (int q = 0; q < nk; q++) F->liberer(keys[q]);
+            F->liberer(keys); F->json_liberer(j);
+            if (!*err) *err = "m\xc3\xa9moire insuffisante";
+            return NULL;
+        }
+    }
+    for (int k = 0; k < nk; k++) F->liberer(keys[k]);
+    F->liberer(keys);
+    return j;
+}
+static int l_json_ecrire(lua_State *L) {            /* json.ecrire(valeur, [indentation]) -> texte ou nil, erreur */
+    const char *err = NULL;
+    int ind = lua_isboolean(L, 2) ? (lua_toboolean(L, 2) ? 2 : 0) : opti(L, 2, 0);
+    Json *j = to_json(L, 1, 0, &err);
+    if (!j) { lua_pushnil(L); lua_pushfstring(L, "json.ecrire : %s", err ? err : "m\xc3\xa9moire insuffisante"); return 2; }
+    char *t = F->json_ecrire(j, ind);
+    F->json_liberer(j);
+    if (!t) { lua_pushnil(L); lua_pushstring(L, "json.ecrire : m\xc3\xa9moire insuffisante"); return 2; }
+    lua_pushstring(L, t);
+    F->liberer(t);
+    return 1;
+}
+static int mark_as(lua_State *L, const char *mt) {
+    if (lua_isnoneornil(L, 1)) lua_newtable(L);
+    luaL_checktype(L, 1, LUA_TTABLE);
+    lua_settop(L, 1);
+    luaL_setmetatable(L, mt);
+    return 1;
+}
+static int l_json_tableau(lua_State *L) { return mark_as(L, "FarfaJsonTableau"); }   /* json.tableau(t) : écrit [ ] même vide */
+static int l_json_objet(lua_State *L) { return mark_as(L, "FarfaJsonObjet"); }       /* json.objet(t) : écrit { } */
+static int nul_tostring(lua_State *L) { lua_pushliteral(L, "null"); return 1; }
+static const luaL_Reg json_f[] = { { "lire", l_json_lire }, { "ecrire", l_json_ecrire }, { "tableau", l_json_tableau },
+    { "objet", l_json_objet }, { NULL, NULL } };
+static void json_open(lua_State *L) {
+    luaL_newmetatable(L, "FarfaJsonTableau"); lua_pushliteral(L, "tableau JSON"); lua_setfield(L, -2, "__name"); lua_pop(L, 1);
+    luaL_newmetatable(L, "FarfaJsonObjet"); lua_pushliteral(L, "objet JSON"); lua_setfield(L, -2, "__name"); lua_pop(L, 1);
+    lua_newtable(L); luaL_setfuncs(L, json_f, 0);
+    lua_newuserdatauv(L, 1, 0);                     /* json.nul : une seule valeur, comparable avec == */
+    lua_newtable(L); lua_pushcfunction(L, nul_tostring); lua_setfield(L, -2, "__tostring");
+    lua_pushliteral(L, "null"); lua_setfield(L, -2, "__name");
+    lua_setmetatable(L, -2);
+    lua_pushvalue(L, -1); lua_setfield(L, LUA_REGISTRYINDEX, "FarfaJsonNul");
+    lua_setfield(L, -2, "nul");
+    lua_setglobal(L, "json");
+}
+
 /* ---------- ressources du paquet ---------- */
 static int l_res_lire(lua_State *L) {               /* ressource.lire(nom) → données (texte) ou nil, erreur */
     int n; const char *nm = luaL_checkstring(L, 1);
@@ -1062,7 +1214,7 @@ void lua_app_start(const struct farfa_api *api, const char *name, const char *sr
     newclass(L, "FarfaSon", son_m, son_gc);
     newlib(L, "fenetre", fen_f); newlib(L, "dessin", dessin_f); newlib(L, "image", img_f); newlib(L, "champ", champ_f);
     newlib(L, "fichier", fichier_f); newlib(L, "reglage", reglage_f); newlib(L, "temps", temps_f); newlib(L, "son", son_f);
-    newlib(L, "presse_papiers", pp_f); newlib(L, "systeme", sys_f); newlib(L, "ressource", res_f); newlib(L, "clavier", clavier_f);
+    newlib(L, "presse_papiers", pp_f); newlib(L, "systeme", sys_f); newlib(L, "ressource", res_f); newlib(L, "clavier", clavier_f); json_open(L);
     lua_pushglobaltable(L); luaL_setfuncs(L, glob_f, 0); lua_pop(L, 1);
     /* hasard : graine différente à chaque lancement */
     lua_getglobal(L, "math"); lua_getfield(L, -1, "randomseed");

@@ -821,6 +821,16 @@ static void a_target_end(void) {
 static int a_bigtext(int x, int y, couleur c, const char *s, int size, int st) { return jeu_texte(ox + x, oy + y, c, s, size, st) - ox; }
 static int a_bigtextw(const char *s, int size, int st) { return jeu_texte_largeur(s, size, st); }
 static int a_bigtexth(int size, int st) { return jeu_texte_hauteur(size, st); }
+/* ---------- JSON (API 4, mod_json.c) ---------- */
+Json *json_lire(const char *s, int n, char *err, int errmax);
+void json_liberer(Json *j);
+Json *json_champ(const Json *o, const char *cle);
+char *json_ecrire(const Json *j, int ind);
+Json *json_nouveau(int type);
+Json *json_nombre_nouveau(double v);
+Json *json_entier_nouveau(long long v);
+Json *json_texte_nouveau(const char *s);
+int json_ajouter(Json *c, const char *cle, Json *v);
 static int a_rescount(void) { u32 bl; const u8 *b = cur_res(&bl); return b ? (int)*(const u32 *)(b + 4) : 0; }
 static const char *a_resname(int i) {
     u32 bl; const u8 *b = cur_res(&bl);
@@ -850,6 +860,8 @@ static const FarfaAPI api = {
     a_res, a_resimg, a_rescount, a_resname,
     a_held, a_sload, a_sfree, a_splay, a_sstop, a_svol, a_splaying, a_mplay, a_mstop, a_mvol,
     a_sprite, a_target, a_target_end, a_bigtext, a_bigtextw, a_bigtexth,
+    json_lire, json_liberer, json_champ, json_ecrire, json_nouveau, json_nombre_nouveau, json_entier_nouveau,
+    json_texte_nouveau, json_ajouter,
 };
 
 /* ---------- installation ---------- */
@@ -861,7 +873,7 @@ static void close_app_windows(int i) {
 }
 /* ---------- paquets fabriqués par l'Atelier Lua ---------- */
 static int field_ok(const char *v, int size) { return (int)strlen(v) < size; }
-/* version de l'API dont a besoin un programme Lua : 3 s'il emploie le kit jeux, 2 s'il a des
+/* version de l'API dont a besoin un programme Lua : 4 s'il emploie json, 3 le kit jeux, 2 s'il a des
  * ressources, sinon 1 (il marche alors aussi sur les FarfaOS plus anciens) ; comme sdk/farfapack.py */
 static int has_text(const u8 *c, u32 n, const char *w) {
     u32 l = strlen(w);
@@ -871,6 +883,7 @@ static int has_text(const u8 *c, u32 n, const char *w) {
 static u32 lua_api_needed(const u8 *code, u32 n, u32 reslen) {
     static const char *const v3[] = { "clavier.", "son.charger", "son.depuis_donnees", "son.musique", "son.arreter", "son.volume",
         "son.en_cours", "dessin.sprite", "grand_texte", ":dessiner(", NULL };
+    if (has_text(code, n, "json.")) return 4;
     for (int k = 0; v3[k]; k++) if (has_text(code, n, v3[k])) return 3;
     return reslen ? 2 : 1;
 }

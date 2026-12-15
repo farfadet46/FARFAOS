@@ -292,7 +292,8 @@ void audio_poll(void) {                                 /* garde un peu de silen
                 int left, right;
                 if (custom_bits == 16) { left = (s16)wav_u16(p); right = custom_chans == 2 ? (s16)wav_u16(p + 2) : left; }
                 else { left = ((int)p[0] - 128) << 8; right = custom_chans == 2 ? ((int)p[1] - 128) << 8 : left; }
-                out[2*i] = left; out[2*i+1] = right;
+                /* Les effets d'interface restent nettement sous le niveau des médias. */
+                out[2*i] = left / 4; out[2*i+1] = right / 4;
             }
             audio_write(out, n); custom_pos += n; space -= n;
         }
@@ -347,7 +348,8 @@ static int custom_start(int event) {
 static s16 syn_buf[SYN_MAX];
 static float syn_acc[SYN_MAX];
 static float sintab[1025];
-static int syn_len, syn_pos;
+static int syn_len, syn_pos, syn_gain = 10000;      /* sons d'interface discrets, sous le niveau des médias */
+static float syn_pitch = 1;                         /* style « Chaleureux » : une quarte plus grave */
 static void syn_init(void) {
     if (sintab[256] > 0.5f) return;
     double c = 0.99998117528260111, sn = 0.0061358846491544753, x = 1, y = 0;   /* rotation de 2 pi / 1024 */
@@ -361,6 +363,7 @@ static float sinc_(double ph) {                         /* sinus d'une phase en 
 }
 /* note : début (s), fréquence, durée, amplitude, extinction (par seconde), timbre (0 doux, 1 vif) */
 static void syn_note(float t0, float f, float dur, float amp, float decay, int bright) {
+    f *= syn_pitch; decay *= syn_pitch;                 /* plus grave : s'éteint plus lentement */
     int a = (int)(t0 * 48000), n = (int)(dur * 48000);
     if (a < 0 || a >= SYN_MAX) return;
     if (a + n > SYN_MAX) n = SYN_MAX - a;
@@ -383,7 +386,7 @@ static void syn_play(void) {
         if (v > 1) v = 1;
         if (v < -1) v = -1;
         v = v * (1.5f - 0.5f * v * v);                  /* légère saturation douce */
-        syn_buf[i] = (s16)(v * 22000);
+        syn_buf[i] = (s16)(v * syn_gain);
         syn_acc[i] = 0;
     }
     syn_pos = 0;
@@ -407,15 +410,17 @@ void audio_ui_event(int event) {
     if (custom_wav) { kfree(custom_wav); custom_wav = NULL; }
     if (event < 3 && custom_start(event)) return;
     syn_init(); syn_reset();
-    int v = cfg.ui_sound_style;                         /* 0 doux, 1 vif */
+    /* style 0 « Clair » : clochette ; style 1 « Chaleureux » : une quarte plus bas, timbre rond, extinction plus lente */
+    int warm = cfg.ui_sound_style != 0, v = 0;           /* v : harmoniques brillantes (non utilisées ici) */
+    syn_pitch = warm ? 0.75f : 1;
     switch (event) {
     case 0:                                             /* fenêtre : « pop » discret */
         syn_note(0, 1046.5f, 0.12f, 0.10f, 30, v);
         syn_note(0.025f, 1568.0f, 0.10f, 0.05f, 36, v);
         break;
     case 1:                                             /* notification : deux notes qui montent (do, mi) */
-        syn_note(0, v ? 1318.5f : 1046.5f, 0.55f, 0.22f, v ? 8 : 6, v);
-        syn_note(0.10f, v ? 1760.0f : 1318.5f, 0.65f, 0.20f, v ? 7 : 5, v);
+        syn_note(0, 1046.5f, 0.55f, 0.22f, 6, v);
+        syn_note(0.10f, 1318.5f, 0.65f, 0.20f, 5, v);
         break;
     case 2:                                             /* erreur : deux notes qui descendent, plus graves */
         syn_note(0, 659.3f, 0.35f, 0.22f, 9, v);
@@ -438,7 +443,7 @@ void audio_tone(int hz, int ms) {
     if (!present || hz < 20 || hz > 20000) return;
     if (ms < 10) ms = 10;
     if (ms > 1200) ms = 1200;
-    syn_init(); syn_reset();
+    syn_init(); syn_reset(); syn_pitch = 1;
     syn_note(0, (float)hz, ms / 1000.0f, 0.25f, 2000.0f / ms, 0);
     syn_play();
     syn_poll();

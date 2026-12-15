@@ -4,7 +4,7 @@
 # GDK_BACKEND=x11 : indispensable sous Wayland pour que la souris fonctionne.
 # Mémoire : 512 Mo par défaut ; pour en changer : MEMOIRE=1024 ./lancer-farfaos.sh
 # Un contrôleur USB 3 (xhci) est toujours présent : on peut y brancher des clés à chaud
-#   depuis la console de QEMU (Ctrl+Alt+2) : voir FARFAOS.md.
+#   depuis la console de QEMU (Ctrl+Alt+2) : voir README.md.
 # Clé USB branchée dès le départ : CLE=/chemin/vers/cle.img ./lancer-farfaos.sh
 #   (une image disque FAT32, ou une vraie clé : CLE=/dev/sdX, avec sudo, en faisant très attention au nom)
 # Réseau : carte Intel émulée, reliée à Internet par l'ordinateur hôte (automatique).

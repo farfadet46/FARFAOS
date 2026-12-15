@@ -290,7 +290,8 @@ void audio_poll(void) {                                 /* garde un peu de silen
                 int left, right;
                 if (custom_bits == 16) { left = (s16)wav_u16(p); right = custom_chans == 2 ? (s16)wav_u16(p + 2) : left; }
                 else { left = ((int)p[0] - 128) << 8; right = custom_chans == 2 ? ((int)p[1] - 128) << 8 : left; }
-                out[2*i] = left; out[2*i+1] = right;
+                /* Les effets d’interface restent nettement sous le niveau des médias. */
+                out[2*i] = left / 4; out[2*i+1] = right / 4;
             }
             audio_write(out, n); custom_pos += n; space -= n;
         }
@@ -338,23 +339,50 @@ static int custom_start(int event) {
     return custom_frames != 0;
 }
 
-/* Sons courts d'interface : ne se superposent pas à la musique ni aux autres événements. */
+/* Petite table sinusoïdale interpolée : timbre pur, sans le côté buzzer d'une onde carrée. */
+static s32 ui_sine(u32 phase) {
+    static const s16 lut[64] = {
+        0,3212,6393,9512,12539,15446,18204,20787,23170,25329,27245,28898,30273,31356,32137,32609,
+        32767,32609,32137,31356,30273,28898,27245,25329,23170,20787,18204,15446,12539,9512,6393,3212,
+        0,-3212,-6393,-9512,-12539,-15446,-18204,-20787,-23170,-25329,-27245,-28898,-30273,-31356,-32137,-32609,
+        -32767,-32609,-32137,-31356,-30273,-28898,-27245,-25329,-23170,-20787,-18204,-15446,-12539,-9512,-6393,-3212
+    };
+    u32 i = phase / 48000, f = phase % 48000, j = (i + 1) & 63;
+    return lut[i] + ((s32)(lut[j] - lut[i]) * (s32)f) / 48000;
+}
+
+/* Carillons discrets, inspirés du style sonore doux des interfaces de bureau modernes. */
 void audio_ui_event(int event) {
     if (!present || !cfg.ui_sounds || event < 0 || event > 2 || audio_queued_ms() > 80) return;
     if (custom_wav) { kfree(custom_wav); custom_wav = NULL; }
     if (custom_start(event)) return;
-    static s16 tone[2 * 960];                    /* 20 ms à 48 kHz, stéréo */
-    int hz = event == 1 ? 880 : event == 2 ? 440 : 660;
-    int period = 48000 / hz;
-    for (int i = 0; i < 960; i++) {
-        int phase = (i + (cfg.ui_sound_style ? period / 4 : 0)) % period;
-        int amp = phase < period / 2 ? 1800 : -1800;
-        /* enveloppe simple pour éviter le clic de début et de fin */
-        if (i < 120) amp = amp * i / 120;
-        if (i > 840) amp = amp * (960 - i) / 120;
-        tone[2 * i] = tone[2 * i + 1] = amp;
+    enum { NOTE_FRAMES = 9600, GAP = 1536, FRAMES = NOTE_FRAMES + 2 * GAP };
+    static s16 tone[2 * FRAMES];
+    static const u16 notes[3][3] = {
+        { 659, 784, 988 },       /* ouverture : accord ascendant doux */
+        { 587, 740, 880 },       /* notification : carillon léger */
+        { 392, 494, 587 }        /* dialogue/erreur : registre plus chaud */
+    };
+    int pitch_shift = cfg.ui_sound_style ? -35 : 0;
+    const int attack = 240;      /* 5 ms de fondu d'attaque */
+    for (int i = 0; i < FRAMES; i++) {
+        s32 sample = 0;
+        for (int n = 0; n < 3; n++) {
+            int age = i - n * GAP;
+            if (age < 0 || age >= NOTE_FRAMES) continue;
+            int hz = notes[event][n] + pitch_shift;
+            int env = age < attack ? age * 1000 / attack : 1000;
+            int remain = (NOTE_FRAMES - age) * 1000 / NOTE_FRAMES;
+            env = env * remain * remain / 1000000;   /* décroissance douce façon cloche */
+            u32 p = ((u32)age * hz * 64) % (48000 * 64);
+            u32 p2 = (p * 2) % (48000 * 64);
+            int fundamental = ui_sine(p) * (n == 0 ? 1050 : n == 1 ? 780 : 600) / 32767;
+            int overtone = ui_sine(p2) * (n == 0 ? 180 : 130) / 32767;
+            sample += (fundamental + overtone) * env / 1000;
+        }
+        tone[2 * i] = tone[2 * i + 1] = (s16)CLAMP(sample, -32768, 32767);
     }
-    if (audio_space() >= 960) audio_write(tone, 960);
+    if (audio_space() >= FRAMES) audio_write(tone, FRAMES);
 }
 
 void audio_flush(void) {                                /* oublie ce qui était prévu (pause, saut) */

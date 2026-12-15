@@ -18,6 +18,23 @@ lua = os.path.join(ROOT, 'sdk', 'exemples-lua')
 for f in os.listdir(lua):
     if f.endswith('.lua'):
         files.append(('Documents/Exemples/Programmes Lua/' + f.split('-', 1)[-1], os.path.join(lua, f)))
+# projets avec ressources (sdk/exemples-ressources/<projet>/) : le programme, son dossier de
+# ressources, et le paquet .fapp déjà fabriqué (prêt à installer d'un double-clic)
+import subprocess, tempfile
+proj = os.path.join(ROOT, 'sdk', 'exemples-ressources')
+titres = {'attrape-etoiles': 'Attrape les étoiles'}
+for pr in sorted(os.listdir(proj)) if os.path.isdir(proj) else []:
+    base = os.path.join(proj, pr)
+    titre = titres.get(pr, pr)
+    for d, dirs, fs in os.walk(base):
+        dirs.sort()
+        for f in sorted(fs):
+            p = os.path.join(d, f)
+            files.append(('Documents/Exemples/%s/%s' % (titre, os.path.relpath(p, base).replace(os.sep, '/')), p))
+    lua_f = [f for f in os.listdir(base) if f.endswith('.lua')][0]
+    tmp = os.path.join(tempfile.mkdtemp(), pr + '.fapp')
+    subprocess.run([sys.executable, os.path.join(ROOT, 'sdk', 'farfapack.py'), os.path.join(base, lua_f), tmp], check=True, stdout=subprocess.DEVNULL)
+    files.append(('Documents/Exemples/%s.fapp' % titre, tmp))
 files.sort()
 out = [b'FXEX', struct.pack('<I', len(files))]
 for name, p in files:

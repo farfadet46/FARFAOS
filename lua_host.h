@@ -16,9 +16,13 @@ void lua_app_again(void *h, int file);              /* relancé alors qu'il tour
 void lua_app_stop(void *h);                         /* l'application n'a plus de fenêtre */
 void lua_app_kill(void *h);                         /* plus aucun appel Lua (arrêt forcé) */
 /* manifeste d'un programme Lua (lignes « -- @cle: valeur » au début du programme), en UTF-8 */
-struct lua_manifest { char id[32], name[48], version[16], author[48], cat[16], exts[48], desc[256], icon[128]; };
+struct lua_manifest { char id[32], name[48], version[16], author[48], cat[16], exts[48], desc[256], icon[128], res[128]; };
 unsigned char *xapp_make_lua_pkg(const struct lua_manifest *m, const unsigned char *icon, unsigned iconlen,
-                                 const unsigned char *code, unsigned codelen, unsigned *outn, char *err);
+                                 const unsigned char *code, unsigned codelen, const unsigned char *res, unsigned reslen,
+                                 unsigned *outn, char *err);
+/* bloc de ressources fait du contenu d'un dossier (sous-dossiers compris) ; NULL et err rempli si erreur.
+ * *count : nombre de fichiers (0 : dossier vide, renvoie NULL sans erreur) */
+unsigned char *xapp_res_from_dir(int dir, unsigned *len, int *count, char *err);
 /* vérifie la syntaxe (0 si correct, sinon message en français dans err) */
 int lua_check(const char *src, int len, const char *chunk, char *err, int max);
 /* mod_apps.c : essais de l'Atelier Lua (paquet en mémoire, pris en charge par FarfaOS) */

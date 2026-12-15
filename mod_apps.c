@@ -13,6 +13,12 @@
  * Paquets de format 2 : programme Lua (texte UTF-8) au lieu du programme ELF, exécuté par mod_lua.c
  * avec la même API. L'Atelier Lua lance les programmes en cours d'écriture dans une place cachée
  * du registre (xapp_run_temp), sans les installer.
+ *
+ * Ressources (API 2) : un paquet peut emporter des fichiers (images, sons, niveaux...), rangés dans
+ * un bloc à la fin du paquet ; l'application les lit par leur nom (« images/heros.png »).
+ *   bloc : "FRS1", nombre n, puis n entrées { début du nom, début des données, taille } (décalages
+ *   depuis le début du bloc), puis les noms (UTF-8, terminés par 0) et les données.
+ * Le paquet reste en mémoire tant que l'application tourne : les ressources n'y sont pas recopiées.
  */
 #include "ui.h"
 #include "net.h"
@@ -31,7 +37,7 @@ extern const int xapp_nbuiltin;
 
 #define APPS_DIR "Applications"
 #define DATA_DIR "Donn\xe9""es"
-#define PKG_MAX (8 << 20)
+#define PKG_MAX (32 << 20)
 
 /* ---------- texte : UTF-8 (applications) <-> Latin-1 (noms de fichiers, saisie) ---------- */
 static void to_l1(const char *s, char *o, int max) {
@@ -63,13 +69,41 @@ struct fhdr {                                       /* en-tête de 512 octets (s
     char magic[4]; u16 format, hsize; u32 api, vnum;
     char id[32], name[48], ver[16], author[48], cat[16], exts[48], desc[256];
     u32 icon_off, icon_len, code_off, code_len, crc;
+    u32 res_off, res_len, reserve;                  /* ressources (API 2 et plus ; 0 : aucune) */
 };
+#define RES_MAX 4096                                /* ressources par paquet, au plus */
+/* bloc de ressources valide ? (les paquets d'API 1 n'en ont pas : ces octets peuvent y valoir n'importe quoi) */
+static const u8 *res_block(const u8 *p, u32 n, u32 *len) {
+    const struct fhdr *h = (const struct fhdr *)p;
+    if (h->api < 2 || !h->res_len) return NULL;
+    if (h->res_off < 512 || h->res_off > n || h->res_len > n - h->res_off || h->res_len < 8) return NULL;
+    const u8 *b = p + h->res_off;
+    u32 cnt = *(const u32 *)(b + 4);
+    if (memcmp(b, "FRS1", 4) || cnt > RES_MAX || 8 + cnt * 12 > h->res_len) return NULL;
+    for (u32 k = 0; k < cnt; k++) {
+        const u32 *e = (const u32 *)(b + 8 + k * 12);
+        if (e[0] >= h->res_len || e[1] > h->res_len || e[2] > h->res_len - e[1]) return NULL;
+        u32 q = e[0];
+        while (q < h->res_len && b[q]) q++;
+        if (q >= h->res_len || q == e[0]) return NULL;           /* nom terminé et non vide */
+    }
+    *len = h->res_len;
+    return b;
+}
 static u32 crct[256];
 static u32 crc32(const u8 *p, u32 n) {
     if (!crct[1]) for (u32 i = 0; i < 256; i++) { u32 c = i; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >> 1) : c >> 1; crct[i] = c; }
     u32 c = 0xFFFFFFFF;
     for (u32 i = 0; i < n; i++) c = crct[(c ^ p[i]) & 255] ^ (c >> 8);
     return ~c;
+}
+/* en-tête seul : plausible ? (0 si oui) */
+static int head_ok(const u8 *p, u32 n) {
+    const struct fhdr *h = (const struct fhdr *)p;
+    if (memcmp(h->magic, "FAPP", 4) || (h->format != 1 && h->format != 2) || h->hsize != 512) return -1;
+    if (h->icon_off + h->icon_len > n || h->code_off + h->code_len > n || !h->id[0] || h->id[31] || h->name[47]) return -1;
+    if (h->api > FARFA_API_VERSION) return -1;
+    return 0;
 }
 /* NULL si le paquet est valide, sinon la raison */
 static const char *pkg_check(const u8 *p, u32 n) {
@@ -83,6 +117,8 @@ static const char *pkg_check(const u8 *p, u32 n) {
     if (h->id[31] || h->name[47] || h->ver[15] || h->author[47] || h->cat[15] || h->exts[47] || h->desc[255] || !h->id[0])
         return "En-tête d'application incorrect.";
     if (h->api > FARFA_API_VERSION) return "Cette application demande une version plus r\xc3\xa9""cente de FarfaOS.";
+    u32 rl;
+    if (h->api >= 2 && h->res_len && !res_block(p, n, &rl)) return "Les ressources de l'application sont ab\xc3\xaem\xc3\xa9""es.";
     return NULL;
 }
 
@@ -100,6 +136,7 @@ struct xapp {
     int hidden, own_pkg;                            /* place des essais de l'Atelier Lua */
     char dataid[32];                                /* dossier de données, si autre que h.id */
     struct lua_sink sink; int has_sink;
+    const u8 *rpkg; u32 rn; int rown;               /* paquet gardé pendant l'exécution (ressources) */
 };
 #define LUA_RUN ((u8 *)1)
 static struct xapp xa[XAPP_MAX];
@@ -158,11 +195,12 @@ void xapps_init(void) {
     int n = fs_list(d, it, 64);
     for (int k = 0; k < n; k++) {
         if (FE(it[k])->flags & FS_F_DIR || !name_has_ext(FE(it[k])->name, "fapp")) continue;
-        int len;
-        u8 *b = fs_load(it[k], PKG_MAX, &len);
-        if (!b) continue;
-        if (!pkg_check(b, len)) reg_add(b, len, 1);
-        kfree(b);
+        /* au démarrage, seul l'en-tête est lu (le paquet a été vérifié à l'installation, et l'est de
+         * nouveau à chaque lancement) : un jeu de plusieurs Mo ne ralentit pas le démarrage */
+        static u8 hb[512];
+        u32 size = FE(it[k])->size;
+        if (size < 512 || size > PKG_MAX || fs_read_head(it[k], hb, 512) != 512) continue;
+        if (!head_ok(hb, size)) reg_add(hb, size, 1);
     }
 }
 
@@ -176,6 +214,24 @@ static u8 *pkg_bytes(int i, u32 *n, int *own) {
         int e = d >= 0 ? fs_find(d, nm) : -1, len;
         u8 *b = e >= 0 ? fs_load(e, PKG_MAX, &len) : NULL;
         if (b && !pkg_check(b, len) && ((struct fhdr *)b)->vnum == a->h.vnum) { *n = len; *own = 1; return b; }
+        kfree(b);
+    }
+    if (a->bpkg) { *n = a->bn; return (u8 *)a->bpkg; }
+    return NULL;
+}
+
+/* début du paquet (en-tête et icône) : sans lire les ressources d'un gros paquet */
+static u8 *pkg_head(int i, u32 *n, int *own) {
+    struct xapp *a = &xa[i];
+    *own = 0;
+    if (a->disk) {
+        int d = apps_dir(0);
+        char nm[48]; sprintf(nm, "%s.fapp", a->h.id);
+        int e = d >= 0 ? fs_find(d, nm) : -1;
+        u32 want = a->h.icon_off + a->h.icon_len;
+        if (want < 512) want = 512;
+        u8 *b = e >= 0 && want <= FE(e)->size && want <= PKG_MAX ? kalloc_try(want) : NULL;
+        if (b && fs_read_head(e, b, want) == (int)want && !head_ok(b, FE(e)->size) && ((struct fhdr *)b)->vnum == a->h.vnum) { *n = want; *own = 1; return b; }
         kfree(b);
     }
     if (a->bpkg) { *n = a->bn; return (u8 *)a->bpkg; }
@@ -200,7 +256,7 @@ const u32 *xapp_icon(int i, int size) {
     int k = size <= 16 ? 0 : size <= 24 ? 1 : 2, d = k == 0 ? 16 : k == 1 ? 24 : 32;
     if (!a->ic[2]) {
         u32 n; int own;
-        u8 *p = pkg_bytes(i, &n, &own);
+        u8 *p = pkg_head(i, &n, &own);
         const struct fhdr *h = p ? (const struct fhdr *)p : NULL;
         int w, ht, c;
         u8 *px = h && h->icon_len ? stbi_load_from_memory(p + h->icon_off, h->icon_len, &w, &ht, &c, 4) : NULL;
@@ -271,15 +327,18 @@ static const char *elf_load(const u8 *f, u32 n, struct xapp *a) {
     return NULL;
 }
 static int host_pending(void *h);
+static void drop_pkg(struct xapp *a) { if (a->rown) kfree((void *)a->rpkg); a->rpkg = NULL; a->rn = 0; a->rown = 0; }
 static void unload(struct xapp *a) {
     if (!a->code || a->nwin) return;
     if (a->fast) { a->fast = 0; pit_set(0); }
     if (a->code == LUA_RUN) {                       /* programme Lua : état fermé, sauf boîte de dialogue en attente */
         void *h = a->lua;
         a->lua = NULL; a->code = NULL;
+        drop_pkg(a);
         if (h && !host_pending(h)) lua_app_stop(h);
         return;
     }
+    drop_pkg(a);
     if (a->pending) { a->code = NULL; a->entry = NULL; return; }   /* une boîte de dialogue peut encore rappeler : on garde */
     kfree(a->code); a->code = NULL; a->entry = NULL;
 }
@@ -297,18 +356,20 @@ void xapp_run(int i, int file) {
             char chunk[52];
             sprintf(chunk, "=%s", a->hidden ? "programme" : a->h.name);
             a->code = LUA_RUN; a->lua = NULL;
+            drop_pkg(a); a->rpkg = p; a->rn = n; a->rown = own;    /* gardé : ressources */
             int save = cur;
             cur = i;
             lua_app_start(&api, a->h.name, (const char *)p + h->code_off, h->code_len, file, a->has_sink ? &a->sink : NULL, chunk, &a->lua);
             cur = save;
-            if (own) kfree(p);
-            if (!a->lua && a->code == LUA_RUN) { a->code = NULL; msgbox(NULL, a->h.name, "M\xc3\xa9moire insuffisante.", MB_OK, NULL, NULL); return; }
+            if (!a->lua && a->code == LUA_RUN) { a->code = NULL; drop_pkg(a); msgbox(NULL, a->h.name, "M\xc3\xa9moire insuffisante.", MB_OK, NULL, NULL); return; }
             if (!a->nwin) unload(a);
             return;
         }
         if (!err) err = elf_load(p + h->code_off, h->code_len, a);
-        if (own) kfree(p);
-        if (err) { msgbox(NULL, a->h.name, err, MB_OK, NULL, NULL); return; }
+        if (err) { if (own) kfree(p); msgbox(NULL, a->h.name, err, MB_OK, NULL, NULL); return; }
+        drop_pkg(a);
+        if (res_block(p, n, &a->rn)) { a->rpkg = p; a->rn = n; a->rown = own; }   /* gardé : ressources */
+        else if (own) kfree(p);
     }
     if (a->code == LUA_RUN) {                       /* déjà lancé : le programme décide (nouveau_lancement) */
         int save = cur;
@@ -448,9 +509,17 @@ static void a_ring(int x, int y, int r, int t, couleur c) { gfx_ring(ox + x, oy 
 static void a_line(float x0, float y0, float x1, float y1, float t, couleur c) { gfx_line(ox + x0, oy + y0, ox + x1, oy + y1, t, c); }
 static struct font *const fonts[7] = { &font_ui, &font_uib, &font_sm, &font_title, &font_big, &font_huge, &font_mono };
 static const struct font *fnt(int p) { return fonts[p >= 0 && p < 7 ? p : 0]; }
-static int a_text(int p, int x, int y, couleur c, const char *s) { return gfx_text(fnt(p), ox + x, oy + y, c, s) - ox; }
-static int a_textw(int p, const char *s) { return text_w(fnt(p), s); }
-static int a_textul(int p, int x, int y, couleur c, const char *s, int mw) { return gfx_text_ul(fnt(p), ox + x, oy + y, c, s, mw) - ox; }
+/* POLICE_ENORME n'a que les chiffres (horloges, scores) : pour un autre texte, la grande police */
+static const struct font *fnt_s(int p, const char *s) {
+    if (p == POLICE_ENORME && s)
+        for (const u8 *c = (const u8 *)s; *c; c++)
+            if (!((*c >= '0' && *c <= '9') || *c == ' ' || *c == ',' || *c == '.' || *c == '-' || *c == '+' || *c == ':' || *c == '%' || *c == '/'))
+                return fonts[POLICE_GRANDE];
+    return fnt(p);
+}
+static int a_text(int p, int x, int y, couleur c, const char *s) { return gfx_text(fnt_s(p, s), ox + x, oy + y, c, s) - ox; }
+static int a_textw(int p, const char *s) { return text_w(fnt_s(p, s), s); }
+static int a_textul(int p, int x, int y, couleur c, const char *s, int mw) { return gfx_text_ul(fnt_s(p, s), ox + x, oy + y, c, s, mw) - ox; }
 static int a_fonth(int p) { return fnt(p)->height; }
 static void a_image(const couleur *px, int w, int h, int x, int y, int al) { if (px && w > 0 && h > 0) gfx_blit(px, w, h, ox + x, oy + y, CLAMP(al, 0, 255)); }
 static void a_clip(int x, int y, int w, int h) { struct rect r = { ox + x, oy + y, w, h }; if (!rect_intersect(&r, clip0)) r.w = r.h = 0; gfx_clip_rect(r); }
@@ -672,6 +741,52 @@ static Image *a_imgload(int d, const char *nm) {
     return im;
 }
 static void a_imgfree(Image *im) { if (im) { kfree(im->pixels); kfree(im); } }
+
+/* ---------- ressources (API 2) ---------- */
+static const u8 *cur_res(u32 *len) {
+    if (cur < 0 || !xa[cur].rpkg) return NULL;
+    return res_block(xa[cur].rpkg, xa[cur].rn, len);
+}
+static int res_eq(const char *a, const char *b) {   /* sans tenir compte des majuscules (ASCII) ; « \ » = « / » */
+    for (;; a++, b++) {
+        int x = to_lower((u8)*a), y = to_lower((u8)*b);
+        if (x == '\\') x = '/';
+        if (y == '\\') y = '/';
+        if (x != y) return 0;
+        if (!x) return 1;
+    }
+}
+static const void *a_res(const char *nom, int *taille) {
+    u32 bl; const u8 *b = cur_res(&bl);
+    if (taille) *taille = 0;
+    if (!b || !nom) return NULL;
+    while (*nom == '/') nom++;
+    u32 cnt = *(const u32 *)(b + 4);
+    for (u32 k = 0; k < cnt; k++) {
+        const u32 *e = (const u32 *)(b + 8 + k * 12);
+        if (res_eq((const char *)b + e[0], nom)) { if (taille) *taille = e[2]; return b + e[1]; }
+    }
+    return NULL;
+}
+static Image *img_decode(const u8 *b, int n) {
+    int w, h, c;
+    u8 *px = b && n > 0 ? stbi_load_from_memory(b, n, &w, &h, &c, 4) : NULL;
+    if (!px) return NULL;
+    Image *im = kalloc_try(sizeof *im);
+    u32 *p = im ? kalloc_try(w * h * 4) : NULL;
+    if (!p) { kfree(im); stbi_image_free(px); return NULL; }
+    for (int k = 0; k < w * h; k++) p[k] = (u32)px[k * 4 + 3] << 24 | px[k * 4] << 16 | px[k * 4 + 1] << 8 | px[k * 4 + 2];
+    stbi_image_free(px);
+    im->largeur = w; im->hauteur = h; im->pixels = p;
+    return im;
+}
+static Image *a_resimg(const char *nom) { int n; const u8 *b = a_res(nom, &n); return img_decode(b, n); }
+static int a_rescount(void) { u32 bl; const u8 *b = cur_res(&bl); return b ? (int)*(const u32 *)(b + 4) : 0; }
+static const char *a_resname(int i) {
+    u32 bl; const u8 *b = cur_res(&bl);
+    if (!b || i < 0 || (u32)i >= *(const u32 *)(b + 4)) return NULL;
+    return (const char *)b + ((const u32 *)(b + 8 + i * 12))[0];
+}
 static void a_beep(int hz, int ms) { audio_tone(hz, ms); }
 static const char *a_osver(void) { return OS_REF; }
 static int a_scrw(void) { return scr_w; }
@@ -692,6 +807,7 @@ static const FarfaAPI api = {
     a_imgload, a_imgfree,
     a_beep,
     a_osver, a_scrw, a_scrh,
+    a_res, a_resimg, a_rescount, a_resname,
 };
 
 /* ---------- installation ---------- */
@@ -704,7 +820,8 @@ static void close_app_windows(int i) {
 /* ---------- paquets fabriqués par l'Atelier Lua ---------- */
 static int field_ok(const char *v, int size) { return (int)strlen(v) < size; }
 /* paquet de format 2 (programme Lua) ; textes en UTF-8 ; NULL et err rempli si un champ ne va pas */
-u8 *xapp_make_lua_pkg(const struct lua_manifest *m, const u8 *icon, u32 iconlen, const u8 *code, u32 codelen, u32 *outn, char *err) {
+u8 *xapp_make_lua_pkg(const struct lua_manifest *m, const u8 *icon, u32 iconlen, const u8 *code, u32 codelen,
+                      const u8 *res, u32 reslen, u32 *outn, char *err) {
     const char *id = m->id;
     if (!id[0]) { strcpy(err, "Il manque l'identifiant de l'application (ligne \xc2\xab -- @id: \xc2\xbb)."); return NULL; }
     for (const char *c = id; *c; c++)
@@ -730,18 +847,79 @@ u8 *xapp_make_lua_pkg(const struct lua_manifest *m, const u8 *icon, u32 iconlen,
         p++;
     }
     if (*p || !k || v[0] > 999 || v[1] > 99 || v[2] > 99) { strcpy(err, "La version doit s'\xc3\xa9""crire comme 1.0 ou 1.2.3."); return NULL; }
-    u32 n = 512 + iconlen + codelen;
+    u32 n = 512 + iconlen + codelen + reslen;
+    if (n > PKG_MAX) { sprintf(err, "L'application d\xc3\xa9passe %d Mo (ressources trop grosses).", PKG_MAX >> 20); return NULL; }
     u8 *b = kalloc_try(n);
     if (!b) { strcpy(err, "M\xc3\xa9moire insuffisante."); return NULL; }
+    memset(b, 0, 512);
     struct fhdr *h = (struct fhdr *)b;
-    memcpy(h->magic, "FAPP", 4); h->format = 2; h->hsize = 512; h->api = FARFA_API_VERSION;
+    /* API 1 sans ressources : l'application marche aussi sur les FarfaOS plus anciens */
+    memcpy(h->magic, "FAPP", 4); h->format = 2; h->hsize = 512; h->api = reslen ? 2 : 1;
     h->vnum = v[0] * 10000 + v[1] * 100 + v[2];
     strcpy(h->id, id); strcpy(h->name, m->name); strcpy(h->ver, m->version[0] ? m->version : "1.0");
     strcpy(h->author, m->author); strcpy(h->cat, cat); strcpy(h->exts, m->exts); strcpy(h->desc, m->desc);
     h->icon_off = 512; h->icon_len = iconlen; h->code_off = 512 + iconlen; h->code_len = codelen;
     memcpy(b + 512, icon, iconlen); memcpy(b + 512 + iconlen, code, codelen);
+    if (reslen) { h->res_off = 512 + iconlen + codelen; h->res_len = reslen; memcpy(b + h->res_off, res, reslen); }
     h->crc = crc32(b + 512, n - 512);
     *outn = n;
+    return b;
+}
+
+/* ---------- ressources : bloc fait d'un dossier (Atelier Lua) ---------- */
+struct rlist { u16 e[RES_MAX]; char *name[RES_MAX]; int n; u32 names, data; };
+static int res_walk(struct rlist *L, int dir, const char *prefix, int depth, char *err) {
+    if (depth > 8) return 0;
+    u16 *it = kalloc_try(FS_LISTMAX * 2);
+    if (!it) { strcpy(err, "M\xc3\xa9moire insuffisante."); return -1; }
+    int n = fs_list(dir, it, FS_LISTMAX), r = 0;
+    for (int k = 0; k < n && !r; k++) {
+        int e = it[k];
+        if (e == dir) continue;
+        char u[200], path[400];
+        to_utf8(fs_name(e), u, sizeof u);
+        sprintf(path, "%s%s", prefix, u);
+        if (FE(e)->flags & FS_F_DIR) { strlcat(path, "/", sizeof path); r = res_walk(L, e, path, depth + 1, err); continue; }
+        if (L->n >= RES_MAX) { sprintf(err, "Trop de ressources (%d fichiers au plus).", RES_MAX); r = -1; break; }
+        int l = strlen(path);
+        L->name[L->n] = kalloc_try(l + 1);
+        if (!L->name[L->n]) { strcpy(err, "M\xc3\xa9moire insuffisante."); r = -1; break; }
+        memcpy(L->name[L->n], path, l + 1);
+        L->e[L->n++] = e;
+        L->names += l + 1;
+        L->data += (FE(e)->size + 3) & ~3u;
+        if (L->data > PKG_MAX) { sprintf(err, "Les ressources d\xc3\xa9passent %d Mo.", PKG_MAX >> 20); r = -1; }
+    }
+    kfree(it);
+    return r;
+}
+u8 *xapp_res_from_dir(int dir, u32 *len, int *count, char *err) {
+    *len = 0; *count = 0; err[0] = 0;
+    struct rlist *L = kalloc_try(sizeof *L);
+    if (!L) { strcpy(err, "M\xc3\xa9moire insuffisante."); return NULL; }
+    memset(L, 0, sizeof *L);
+    u8 *b = NULL;
+    if (res_walk(L, dir, "", 0, err) || !L->n) goto out;
+    u32 head = 8 + L->n * 12, doff = (head + L->names + 3) & ~3u, total = doff + L->data;
+    b = kalloc_try(total);
+    if (!b) { strcpy(err, "M\xc3\xa9moire insuffisante pour les ressources."); goto out; }
+    memset(b, 0, doff);
+    memcpy(b, "FRS1", 4); *(u32 *)(b + 4) = L->n;
+    u32 np = head, dp = doff;
+    for (int k = 0; k < L->n; k++) {
+        u32 *e = (u32 *)(b + 8 + k * 12);
+        int l = strlen(L->name[k]) + 1;
+        memcpy(b + np, L->name[k], l);
+        int got = FE(L->e[k])->size ? fs_read(L->e[k], b + dp, FE(L->e[k])->size) : 0;
+        if (got < 0) { sprintf(err, "Ressource \xc2\xab %s \xc2\xbb illisible : %s", L->name[k], fs_errmsg(fs_err)); kfree(b); b = NULL; goto out; }
+        e[0] = np; e[1] = dp; e[2] = got;
+        np += l; dp += (got + 3) & ~3u;
+        memset(b + dp - (((got + 3) & ~3u) - got), 0, ((got + 3) & ~3u) - got);
+    }
+    *len = total; *count = L->n;
+out:
+    for (int k = 0; k < L->n; k++) kfree(L->name[k]);
+    kfree(L);
     return b;
 }
 
@@ -864,6 +1042,8 @@ static void iw_draw(struct window *w) {
     gfx_text(&font_title, x + 88, y + 20, T.text, h->name);
     char s[200];
     sprintf(s, "Version %s%s%s%s", h->ver, h->author[0] ? "  \xc2\xb7  " : "", h->author, h->format == 2 ? "  \xc2\xb7  programme Lua" : "");
+    u32 rl; const u8 *rb = res_block(IW.p, IW.n, &rl);
+    if (rb) { u32 c = *(const u32 *)(rb + 4); sprintf(s + strlen(s), "  \xc2\xb7  %u ressource%s (%u Ko)", c, c > 1 ? "s" : "", (rl + 1023) / 1024); }
     gfx_text(&font_ui, x + 88, y + 52, T.text2, s);
     wrap(&font_ui, x + 24, y + 92, cw - 48, T.text, h->desc[0] ? h->desc : "(pas de description)", 4);
     int by = y + ch - 56;

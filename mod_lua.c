@@ -643,6 +643,52 @@ static int l_img_creer(lua_State *L) {              /* image.creer(largeur, haut
     for (int k = 0; k < w * h; k++) m->im.pixels[k] = c;
     return 1;
 }
+/* ---------- ressources du paquet ---------- */
+static int l_res_lire(lua_State *L) {               /* ressource.lire(nom) → données (texte) ou nil, erreur */
+    int n; const char *nm = luaL_checkstring(L, 1);
+    const void *b = F->ressource(nm, &n);
+    if (!b) { lua_pushnil(L); lua_pushfstring(L, "ressource \xc2\xab %s \xc2\xbb introuvable", nm); return 2; }
+    lua_pushlstring(L, b, n);
+    return 1;
+}
+static int l_res_image(lua_State *L) {              /* ressource.image(nom) → image ou nil, erreur */
+    const char *nm = luaL_checkstring(L, 1);
+    Image *im = F->ressource_image(nm);
+    if (!im) {
+        lua_pushnil(L);
+        lua_pushfstring(L, F->ressource(nm, NULL) ? "ressource \xc2\xab %s \xc2\xbb : image illisible" : "ressource \xc2\xab %s \xc2\xbb introuvable", nm);
+        return 2;
+    }
+    struct limg *m = img_push(L);
+    m->im = *im; m->src = im;
+    return 1;
+}
+static int l_res_existe(lua_State *L) { lua_pushboolean(L, F->ressource(luaL_checkstring(L, 1), NULL) != NULL); return 1; }
+static int l_res_taille(lua_State *L) {
+    int n; const void *b = F->ressource(luaL_checkstring(L, 1), &n);
+    if (b) lua_pushinteger(L, n); else lua_pushnil(L);
+    return 1;
+}
+static int l_res_liste(lua_State *L) {              /* ressource.liste([début du chemin]) → { "images/a.png", ... } */
+    const char *pre = luaL_optstring(L, 1, "");
+    int pl = (int)strlen(pre), k = 0;
+    lua_newtable(L);
+    for (int i = 0, n = F->ressource_nombre(); i < n; i++) {
+        const char *nm = F->ressource_nom(i);
+        int ok = 1;
+        for (int j = 0; j < pl && ok; j++) {
+            int a = (unsigned char)nm[j], b = (unsigned char)pre[j];
+            if (a >= 'A' && a <= 'Z') a += 32;
+            if (b >= 'A' && b <= 'Z') b += 32;
+            if (a != b) ok = 0;
+        }
+        if (ok) { lua_pushstring(L, nm); lua_rawseti(L, -2, ++k); }
+    }
+    return 1;
+}
+static const luaL_Reg res_f[] = { { "lire", l_res_lire }, { "image", l_res_image }, { "existe", l_res_existe },
+    { "taille", l_res_taille }, { "liste", l_res_liste }, { NULL, NULL } };
+
 static int img_largeur(lua_State *L) { lua_pushinteger(L, chk_img(L, 1)->im.largeur); return 1; }
 static int img_hauteur(lua_State *L) { lua_pushinteger(L, chk_img(L, 1)->im.hauteur); return 1; }
 static int img_pixel(lua_State *L) {                /* img:pixel(x, y) → couleur ; img:pixel(x, y, couleur) */
@@ -859,7 +905,7 @@ void lua_app_start(const struct farfa_api *api, const char *name, const char *sr
     newclass(L, "FarfaChamp", champ_m, champ_gc);
     newlib(L, "fenetre", fen_f); newlib(L, "dessin", dessin_f); newlib(L, "image", img_f); newlib(L, "champ", champ_f);
     newlib(L, "fichier", fichier_f); newlib(L, "reglage", reglage_f); newlib(L, "temps", temps_f); newlib(L, "son", son_f);
-    newlib(L, "presse_papiers", pp_f); newlib(L, "systeme", sys_f);
+    newlib(L, "presse_papiers", pp_f); newlib(L, "systeme", sys_f); newlib(L, "ressource", res_f);
     lua_pushglobaltable(L); luaL_setfuncs(L, glob_f, 0); lua_pop(L, 1);
     /* hasard : graine différente à chaque lancement */
     lua_getglobal(L, "math"); lua_getfield(L, -1, "randomseed");

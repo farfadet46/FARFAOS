@@ -354,6 +354,7 @@ void user_dirs_init(void);
 int fs_find(int parent, const char *name);
 int fs_list(int dir, u16 *out, int max);        /* triés : dossiers puis noms */
 int fs_read(int idx, u8 *buf, u32 max);         /* renvoie la taille ou -1 */
+int fs_read_head(int idx, u8 *buf, u32 n);     /* début d'un fichier de FarfaFS ; octets lus ou -1 */
 int fs_write(int parent, const char *name, const u8 *data, u32 size);   /* index ou -1 */
 int fs_mkdir(int parent, const char *name);
 void samples_install(void);             /* fichiers d'exemple au premier démarrage (samples.c) */

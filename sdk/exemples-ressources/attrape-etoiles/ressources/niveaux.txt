@@ -1,0 +1,8 @@
+# Niveaux du jeu « Attrape les étoiles » (lus par le programme avec ressource.lire)
+# points  vitesse  apparition(ms)  rochers(%)  nom
+0         120      900             10          Le crépuscule
+15        150      780             15          La nuit tombe
+40        180      660             20          Pluie d'étoiles
+80        215      560             25          Les rochers s'en mêlent
+140       250      480             30          Nuit magique
+220       290      420             35          Tempête céleste

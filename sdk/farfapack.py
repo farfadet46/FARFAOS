@@ -10,6 +10,7 @@ Un programme Lua porte son manifeste dans ses premières lignes, comme dans l'At
     -- @id: monappli
     -- @version: 1.0
     -- @icone: icone.png      (facultatif ; sinon l'icône Lua par défaut)
+    -- @ressources: dossier   (facultatif : fichiers rangés dans le paquet)
 
 application.txt contient des lignes « cle = valeur » :
     id          = monappli          (minuscules, chiffres et tirets ; identifie l'application)
@@ -20,13 +21,20 @@ application.txt contient des lignes « cle = valeur » :
     description = Une phrase qui dit à quoi elle sert.
     icone       = icone.png         (facultatif : image PNG, carrée de préférence, 32x32 ou plus)
     extensions  = txt,md            (facultatif : fichiers que l'application sait ouvrir)
+    ressources  = ressources        (facultatif : dossier dont les fichiers sont rangés dans le paquet ;
+                                     l'application les lit avec farfa->ressource("images/heros.png", &n))
 
 Format du paquet : en-tête de 512 octets, puis l'icône (PNG) et le programme (ELF 32 bits
-« position-independent », relogé par FarfaOS au chargement).
+« position-independent », relogé par FarfaOS au chargement), puis les ressources éventuelles :
+    "FRS1", nombre n, n entrées { début du nom, début des données, taille } (u32, depuis le
+    début du bloc), noms UTF-8 terminés par 0, données alignées sur 4 octets.
+Un paquet qui a des ressources demande l'API 2 (FarfaOS v02.039 ou plus récent).
 """
 import os, struct, sys, zlib
 
 API_VERSION = 1
+PKG_MAX = 32 << 20
+RES_MAX = 4096
 CATEGORIES = ('bureautique', 'multimedia', 'internet', 'jeux', 'systeme')
 
 
@@ -120,6 +128,38 @@ def lire_entete_lua(chemin):
     return m
 
 
+def bloc_ressources(dossier):
+    """bloc de ressources : tous les fichiers du dossier (sous-dossiers compris), sauf les fichiers cachés"""
+    if not os.path.isdir(dossier):
+        erreur(f'dossier des ressources introuvable : {dossier}')
+    fichiers = []
+    for racine, dirs, noms in os.walk(dossier):
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.'))
+        for n in sorted(noms):
+            if n.startswith('.') or n.endswith('~'):
+                continue
+            chemin = os.path.join(racine, n)
+            rel = os.path.relpath(chemin, dossier).replace(os.sep, '/')
+            fichiers.append((rel, open(chemin, 'rb').read()))
+    if not fichiers:
+        return b'', 0
+    if len(fichiers) > RES_MAX:
+        erreur(f'trop de ressources ({len(fichiers)} fichiers, {RES_MAX} au plus)')
+    noms = b''.join(n.encode('utf-8') + b'\0' for n, _ in fichiers)
+    tete = 8 + 12 * len(fichiers)
+    debut = (tete + len(noms) + 3) & ~3
+    entrees, donnees, pn, pd = b'', b'', tete, debut
+    for n, d in fichiers:
+        entrees += struct.pack('<3I', pn, pd, len(d))
+        pn += len(n.encode('utf-8')) + 1
+        d = d + b'\0' * (-len(d) % 4)
+        donnees += d
+        pd += len(d)
+    bloc = b'FRS1' + struct.pack('<I', len(fichiers)) + entrees + noms
+    bloc += b'\0' * (debut - len(bloc)) + donnees
+    return bloc, len(fichiers)
+
+
 def numero(version):
     try:
         parts = [int(x) for x in version.split('.')]
@@ -170,10 +210,15 @@ def main():
         icone = open(p, 'rb').read()
         if icone[:8] != b'\x89PNG\r\n\x1a\n' and icone[:3] != b'\xff\xd8\xff':
             erreur('l\'icône doit être une image PNG ou JPEG')
-    corps = icone + code
+    ress, nress = b'', 0
+    if m.get('ressources'):
+        ress, nress = bloc_ressources(os.path.join(os.path.dirname(os.path.abspath(manif)), m['ressources']))
+    corps = icone + code + ress
+    if 512 + len(corps) > PKG_MAX:
+        erreur(f'le paquet dépasse {PKG_MAX >> 20} Mo')
     h = bytearray(512)
     h[0:4] = b'FAPP'
-    struct.pack_into('<HHII', h, 4, 2 if lua else 1, 512, API_VERSION, numero(m['version']))
+    struct.pack_into('<HHII', h, 4, 2 if lua else 1, 512, 2 if ress else API_VERSION, numero(m['version']))
     h[16:48] = champ(ident, 32, 'id')
     h[48:96] = champ(m['nom'], 48, 'nom')
     h[96:112] = champ(m['version'], 16, 'version')
@@ -182,8 +227,11 @@ def main():
     h[176:224] = champ(m.get('extensions', '').replace(' ', '').lower(), 48, 'extensions')
     h[224:480] = champ(m.get('description', ''), 256, 'description')
     struct.pack_into('<5I', h, 480, 512, len(icone), 512 + len(icone), len(code), zlib.crc32(corps))
+    if ress:
+        struct.pack_into('<2I', h, 500, 512 + len(icone) + len(code), len(ress))
     open(sortie, 'wb').write(bytes(h) + corps)
-    print(f'{sortie} : {m["nom"]} {m["version"]} ({len(h) + len(corps)} octets)')
+    extra = f', {nress} ressource{"s" if nress > 1 else ""}' if nress else ''
+    print(f'{sortie} : {m["nom"]} {m["version"]} ({len(h) + len(corps)} octets{extra})')
 
 
 main()

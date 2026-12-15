@@ -15,7 +15,7 @@
 #ifndef FARFA_H
 #define FARFA_H
 
-#define FARFA_API_VERSION 1
+#define FARFA_API_VERSION 2                   /* 2 : ressources dans le paquet (FarfaOS v02.039) */
 
 typedef unsigned int couleur;                 /* 0xAARRGGBB */
 #define RVB(r, v, b)      (0xFF000000u | ((unsigned)(r) << 16) | ((unsigned)(v) << 8) | (unsigned)(b))
@@ -48,6 +48,8 @@ enum {
 
 /* ---------- polices ---------- */
 enum { POLICE_NORMALE, POLICE_GRASSE, POLICE_PETITE, POLICE_TITRE, POLICE_GRANDE, POLICE_ENORME, POLICE_FIXE };
+/* POLICE_ENORME (38 pixels) ne contient que les chiffres et « , . - + : % / » (scores, horloges) :
+ * un autre texte est écrit avec POLICE_GRANDE. */
 
 /* ---------- boutons (état) et menus ---------- */
 #define BOUTON_SURVOL  1
@@ -203,6 +205,15 @@ typedef struct farfa_api {
     const char *(*version_systeme)(void);
     int (*ecran_largeur)(void);
     int (*ecran_hauteur)(void);
+
+    /* ---------- API 2 (FarfaOS v02.039) ---------- */
+    /* ressources : fichiers rangés dans le paquet (ligne « ressources = dossier » de application.txt).
+     * Le nom est le chemin dans ce dossier, avec « / » : "images/heros.png" (majuscules indifférentes).
+     * ressource() ne recopie rien : le pointeur reste valable tant que l'application est ouverte. */
+    const void *(*ressource)(const char *nom, int *taille);   /* NULL si absente */
+    Image *(*ressource_image)(const char *nom);               /* PNG, JPEG, GIF, BMP ; à libérer (image_liberer) */
+    int (*ressource_nombre)(void);
+    const char *(*ressource_nom)(int i);                      /* 0 <= i < ressource_nombre() */
 } FarfaAPI;
 
 /* Fourni par farfa_rt.c : la table donnée par FarfaOS */

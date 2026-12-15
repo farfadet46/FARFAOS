@@ -4,9 +4,14 @@
 
 const FarfaAPI *farfa;
 
-/* point d'entrée appelé par FarfaOS : renvoie 0 si l'application est trop récente pour ce système */
+/* point d'entrée appelé par FarfaOS : renvoie 0 si l'application est trop récente pour ce système.
+ * FARFA_API_MIN : version de l'API dont l'application a besoin (1 par défaut ; un paquet qui
+ * contient des ressources demande de lui-même la version 2, voir farfapack.py). */
+#ifndef FARFA_API_MIN
+#define FARFA_API_MIN 1
+#endif
 int farfa_debut(const FarfaAPI *api, int fichier) {
-    if (!api || api->version < FARFA_API_VERSION) return 0;
+    if (!api || api->version < FARFA_API_MIN) return 0;
     farfa = api;
     principal(fichier);
     return 1;

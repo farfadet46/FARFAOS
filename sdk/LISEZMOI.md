@@ -19,6 +19,7 @@ Deux façons d'écrire une application :
 | `exemples/bonjour` | Premier exemple : une fenêtre et un bouton. |
 | `exemples/pense-bete` | Zone de saisie, liste, fichier, menu du clic droit. |
 | `exemples-lua/` | Six programmes Lua : Bonjour, Ardoise, Balles, Horloge, Devine le nombre, Mémo. |
+| `exemples-ressources/attrape-etoiles` | Un petit jeu Lua complet avec ses ressources (images, niveaux). |
 | `icone-lua.png` | Icône des applications Lua qui n'en donnent pas. |
 
 Il faut Linux (ou WSL) avec `gcc`, `binutils` et `python3`. Les applications du dossier
@@ -28,7 +29,8 @@ Format d'un paquet : en-tête de 512 octets (« FAPP », version du format, vers
 de version, identifiant, nom, version, auteur, catégorie, extensions, description, positions de
 l'icône PNG et du programme, CRC-32), puis l'icône et le programme : ELF 32 bits
 « position-independent », relocations `R_386_RELATIVE` seulement (format 1), ou texte d'un
-programme Lua 5.4 en UTF-8 (format 2, FarfaOS v02.035 et suivants ; l'icône peut aussi être un JPEG).
+programme Lua 5.4 en UTF-8 (format 2, FarfaOS v02.035 et suivants ; l'icône peut aussi être un JPEG),
+puis les ressources éventuelles (voir plus bas).
 
 Un programme Lua commence par son manifeste :
 
@@ -41,3 +43,38 @@ Un programme Lua commence par son manifeste :
 -- @description: Une phrase qui dit à quoi il sert.
 -- @icone: icone.png
 ```
+
+## Ressources : images, sons, niveaux dans le paquet
+
+Une application peut emporter ses fichiers : images, sons, niveaux, textes… Ils sont rangés dans
+le `.fapp` et l'application les retrouve par leur nom, où qu'elle soit installée.
+
+- **Lua** : ligne `-- @ressources: dossier` (dossier à côté du programme). Dans l'Atelier Lua,
+  Programme > *Dossier des ressources* crée le dossier, ajoute la ligne et l'ouvre : copiez-y vos
+  fichiers. F5 et *Créer l'application* les prennent tels quels.
+- **C** : ligne `ressources = dossier` dans `application.txt`.
+
+Le nom d'une ressource est son chemin dans ce dossier, avec `/` : `images/heros.png`
+(majuscules indifférentes). Les sous-dossiers sont gardés ; les fichiers cachés (`.xxx`) sont ignorés.
+
+```lua
+local heros = ressource.image("images/heros.png")      -- image (PNG, JPEG, GIF, BMP)
+local niveaux = ressource.lire("niveaux.txt")          -- contenu (texte ou données)
+if ressource.existe("musique.mp3") then ... end
+for _, nom in ipairs(ressource.liste("images/")) do print(nom) end
+```
+
+```c
+int n;
+const char *texte = farfa->ressource("niveaux.txt", &n);   /* NULL si absente ; pas de copie */
+Image *heros = farfa->ressource_image("images/heros.png");  /* à libérer avec image_liberer */
+for (int i = 0; i < farfa->ressource_nombre(); i++) farfa->notification(farfa->ressource_nom(i));
+```
+
+Le pointeur rendu par `ressource()` reste valable tant que l'application est ouverte.
+Un paquet de 32 Mo au plus, 4096 ressources au plus. Un paquet qui contient des ressources demande
+l'API 2 : FarfaOS v02.039 ou plus récent (un FarfaOS plus ancien refuse de l'installer, avec un
+message clair). Format du bloc : `FRS1`, nombre n, n entrées { début du nom, début des données,
+taille } (entiers de 32 bits, depuis le début du bloc), noms UTF-8 terminés par 0, données alignées
+sur 4 octets ; sa position et sa taille sont dans l'en-tête (octets 500 à 507).
+

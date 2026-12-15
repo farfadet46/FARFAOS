@@ -403,6 +403,13 @@ int fs_read(int idx, u8 *buf, u32 max) {
     return size;
 }
 
+int fs_read_head(int idx, u8 *buf, u32 n) {         /* les n premiers octets d'un fichier de FarfaFS */
+    if (vfs_range(idx) || idx < 0 || idx >= FS_NENT || !fs_dir[idx].name[0] || (fs_dir[idx].flags & 1)) return -1;
+    if (n > fs_dir[idx].size) n = fs_dir[idx].size;
+    if (n && !io_chain(0, fs_dir[idx].first, buf, n)) return -1;
+    return n;
+}
+
 int fs_write(int parent, const char *name, const u8 *data, u32 size) {
     if (vfs_range(parent)) return vfs_write(parent, name, data, size);
     fs_err = 0;

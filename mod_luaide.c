@@ -37,7 +37,7 @@ enum { K_OUT, K_ERR, K_INFO, K_OK };
 enum { B_NONE, B_RUN, B_STOP, B_PROPS, B_BUILD, B_HELP, B_CLEAR };
 enum { M_NEW = 1, M_OPEN, M_SAVE, M_SAVEAS, M_BUILD, M_CLOSE,
        M_UNDO = 10, M_REDO, M_CUT, M_COPY, M_PASTE, M_ALL, M_COMMENT, M_FIND, M_FINDNEXT, M_GOTO,
-       M_RUN = 20, M_STOP, M_CHECK, M_PROPS,
+       M_RUN = 20, M_STOP, M_CHECK, M_PROPS, M_RES,
        M_EX = 30,
        M_HELP = 60, M_ABOUT };
 enum { A_NONE, A_NEW, A_OPEN, A_EXAMPLE, A_FILE, A_CLOSE };
@@ -91,7 +91,7 @@ static void l1_to_utf8z(const char *s, char *o, int max) {
 /* ---------- lignes et coloration ---------- */
 static const char *const kws[] = { "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
     "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", NULL };
-static const char *const libs[] = { "fenetre", "dessin", "fichier", "champ", "image", "temps", "son", "presse_papiers", "reglage",
+static const char *const libs[] = { "fenetre", "dessin", "fichier", "champ", "image", "temps", "son", "presse_papiers", "reglage", "ressource",
     "systeme", "theme", "rvb", "message", "saisie", "choisir_fichier", "notification", "nouveau_lancement", "print", "math",
     "string", "table", "utf8", "coroutine", "pairs", "ipairs", "tostring", "tonumber", "type", "pcall", "xpcall", "error",
     "select", "assert", "setmetatable", "getmetatable", "rawget", "rawset", "rawequal", "rawlen", "next", "load",
@@ -487,6 +487,7 @@ static void manifest(struct lua_manifest *m, int strict) {
     hdr_get("extensions", v, 48); l1_to_utf8z(v, m->exts, sizeof m->exts);
     hdr_get("description", v, 160); l1_to_utf8z(v, m->desc, sizeof m->desc);
     hdr_get("icone", m->icon, sizeof m->icon);     /* chemin : Latin-1, comme les noms de fichiers */
+    hdr_get("ressources", m->res, sizeof m->res);
     if (strict) return;
     int ok = m->id[0] != 0;
     for (char *c = m->id; *c; c++) if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '-')) ok = 0;
@@ -519,6 +520,31 @@ static u8 *load_icon(const char *path, int *n, char *err) {
     sprintf(err, "L'ic\xc3\xb4ne \xc2\xab %s \xc2\xbb est introuvable ou n'est pas une image (PNG ou JPEG, 512 Ko au plus).", path);
     return NULL;
 }
+/* dossier des ressources (« -- @ressources: dossier », relatif au dossier du programme) ; -1 si absent */
+static int res_dir(const char *path) {
+    if (!path[0]) return -1;
+    int base = I.entry >= 0 ? I.dir : user_dir(UD_DOCS);
+    return fs_resolve(path[0] == '/' ? FS_ROOT : base, path);
+}
+/* bloc de ressources du programme : NULL sans ressources ; *bad = 1 (et err) si le dossier pose problème */
+static u8 *load_res(const struct lua_manifest *m, u32 *len, int *count, int *bad, char *err) {
+    *len = 0; *count = 0; *bad = 0;
+    if (!m->res[0]) return NULL;
+    int d = res_dir(m->res);
+    if (d < 0) {
+        char u[200]; l1_to_utf8z(m->res, u, sizeof u);
+        sprintf(err, "Le dossier des ressources \xc2\xab %s \xc2\xbb est introuvable (ligne \xc2\xab -- @ressources: \xc2\xbb).", u);
+        *bad = 1; return NULL;
+    }
+    u8 *b = xapp_res_from_dir(d, len, count, err);
+    if (!b && err[0]) *bad = 1;
+    return b;
+}
+static void res_info(int count, u32 len) {
+    if (!count) return;
+    char b[96]; sprintf(b, "Ressources : %d fichier%s (%u Ko)", count, count > 1 ? "s" : "", (len + 1023) / 1024);
+    con_line(K_INFO, b);
+}
 static u8 *script_utf8(u32 *n) {
     u8 *s = kalloc_try(I.len * 2 + 4);
     if (!s) return NULL;
@@ -549,14 +575,18 @@ static void run(void) {
     char err[200];
     int il = 0;
     u8 *ic = load_icon(m.icon, &il, err);
-    u32 sn, pn;
+    u32 sn, pn, rl; int rc, bad;
+    char rerr[200];
+    u8 *res = load_res(&m, &rl, &rc, &bad, rerr);
+    if (bad) { kfree(ic); con_line(K_ERR, rerr); return; }
     u8 *src = script_utf8(&sn);
-    if (!src) { kfree(ic); return; }
-    u8 *pkg = xapp_make_lua_pkg(&m, ic ? ic : lua_icon_png, ic ? il : lua_icon_png_len, src, sn, &pn, err);
-    kfree(ic); kfree(src);
+    if (!src) { kfree(ic); kfree(res); return; }
+    u8 *pkg = xapp_make_lua_pkg(&m, ic ? ic : lua_icon_png, ic ? il : lua_icon_png_len, src, sn, res, rl, &pn, err);
+    kfree(ic); kfree(src); kfree(res);
     if (!pkg) { con_line(K_ERR, err); return; }
     char b[96]; sprintf(b, "Ex\xc3\xa9""cution de \xc2\xab %s \xc2\xbb", m.name);
     con_line(K_INFO, b);
+    res_info(rc, rl);
     I.err_line = 0; I.had_error = 0;
     struct lua_sink sk = { sk_print, sk_error, sk_ended, &I };
     if (xapp_run_temp(pkg, pn, &sk, err) < 0) con_line(K_ERR, err);
@@ -610,11 +640,15 @@ static void build_app(void) {
     int il = 0;
     u8 *ic = load_icon(m.icon, &il, err);
     if (!ic && m.icon[0]) { msgbox(I.win, "Cr\xc3\xa9""er l'application", err, MB_OK, NULL, NULL); return; }
+    u32 rl; int rc, bad;
+    u8 *res = load_res(&m, &rl, &rc, &bad, err);
+    if (bad) { kfree(ic); msgbox(I.win, "Cr\xc3\xa9""er l'application", err, MB_OK, NULL, NULL); return; }
     u32 sn; u8 *src = script_utf8(&sn);
-    if (!src) { kfree(ic); return; }
+    if (!src) { kfree(ic); kfree(res); return; }
     kfree(bpkg);
-    bpkg = xapp_make_lua_pkg(&m, ic ? ic : lua_icon_png, ic ? il : lua_icon_png_len, src, sn, &bn, err);
-    kfree(ic); kfree(src);
+    bpkg = xapp_make_lua_pkg(&m, ic ? ic : lua_icon_png, ic ? il : lua_icon_png_len, src, sn, res, rl, &bn, err);
+    kfree(ic); kfree(src); kfree(res);
+    if (bpkg) res_info(rc, rl);
     if (!bpkg) {
         char b[400];
         sprintf(b, "%s\n\nCompl\xc3\xa9tez les propri\xc3\xa9t\xc3\xa9s de l'application (menu Programme).", err);
@@ -897,7 +931,7 @@ static const char *const help[] = {
     ">dessin.texte_tronque(x, y, texte, lmax, c, police)  dessin.largeur_texte(t, police)  dessin.hauteur_police(p)",
     ">dessin.bouton(x, y, l, h, texte, \"accent survol\")  dessin.case(x, y, coche, survol)",
     ">dessin.interrupteur(x, y, actif, survol)  dessin.option(x, y, choisi, survol)  dessin.carte(x, y, l, h)",
-    "Polices : \"normale\", \"grasse\", \"petite\", \"titre\", \"grande\", \"enorme\", \"fixe\".",
+    "Polices : \"normale\", \"grasse\", \"petite\", \"titre\", \"grande\", \"enorme\" (chiffres seulement), \"fixe\".",
     "Couleurs : 0xRRVVBB, \"#RRVVBB\" ou rvb(r, v, b, opacite) ; theme() donne celles du th\xc3\xa8me : t.fond, t.texte,",
     "t.texte2, t.texte3, t.accent, t.carte, t.bordure, t.survol, t.selection, t.sombre (vrai en th\xc3\xa8me sombre)...",
     "#Zones de saisie et images",
@@ -905,6 +939,12 @@ static const char *const help[] = {
     ">c:clavier(t) -> true si le texte change     c:texte()   c:definir(\"...\")",
     ">local img = image.creer(l, h, couleur)   image.charger(dossier, nom)   img:pixel(x, y [, c])",
     ">img:rect(x, y, l, h, c)  img:remplir(c)  img:largeur()  img:hauteur()",
+    "#Ressources (images, sons, niveaux rang\xc3\xa9s dans l'application)",
+    "Programme > Dossier des ressources : cr\xc3\xa9""e le dossier (ligne -- @ressources: dossier) et l'ouvre ; copiez-y vos fichiers.",
+    "Ils sont rang\xc3\xa9s dans le .fapp : l'application les retrouve o\xc3\xb9 qu'elle soit install\xc3\xa9""e. Noms avec / : \"images/heros.png\".",
+    ">ressource.image(nom) -> image   ressource.lire(nom) -> texte (ou donn\xc3\xa9""es)   ressource.existe(nom)",
+    ">ressource.taille(nom)   ressource.liste(\"images/\") -> { \"images/a.png\", ... }",
+    "Exemple complet : Documents > Exemples > Attrape les \xc3\xa9toiles (ouvrez attrape-etoiles.lua).",
     "#Bo\xc3\xaetes de dialogue (la r\xc3\xa9ponse arrive dans une fonction)",
     ">f:message(titre, texte, \"oui_non\", function(r) ... end)   -- r : \"oui\", \"non\", \"annuler\"",
     ">f:saisie(titre, invite, defaut, function(texte) ... end)   -- texte nil si Annuler",
@@ -980,11 +1020,43 @@ static struct menu_item m_edit[] = {
 static struct menu_item m_prog[] = {
     { "Ex\xc3\xa9""cuter\tF5", M_RUN, 0 }, { "Arr\xc3\xaater\tMaj+F5", M_STOP, 0 }, { "", 0, MI_SEP },
     { "V\xc3\xa9rifier la syntaxe", M_CHECK, 0 }, { "Propri\xc3\xa9t\xc3\xa9s de l'application...", M_PROPS, 0 },
+    { "Dossier des ressources...", M_RES, 0 },
     { "Cr\xc3\xa9""er l'application...\tCtrl+B", M_BUILD, 0 } };
 static struct menu_item m_ex[12];
 static struct menu_item m_help[] = { { "Fonctions de FarfaOS\tF1", M_HELP, 0 }, { "\xc3\x80 propos de l'Atelier Lua", M_ABOUT, 0 } };
-static struct mbar_menu bar[] = { { "Fichier", m_file, 8 }, { "\xc3\x89""dition", m_edit, 13 }, { "Programme", m_prog, 6 },
+static struct mbar_menu bar[] = { { "Fichier", m_file, 8 }, { "\xc3\x89""dition", m_edit, 13 }, { "Programme", m_prog, 7 },
     { "Exemples", m_ex, 0 }, { "Aide", m_help, 2 } };
+
+/* ---------- dossier des ressources ---------- */
+static void res_create_cb(int ok, const char *text, void *ctx) {
+    (void)ctx;
+    if (!ok || !text[0] || !I.used) return;
+    int base = I.entry >= 0 ? I.dir : user_dir(UD_DOCS);
+    int d = fs_find(base, text);
+    if (d < 0) d = fs_mkdir(base, text);
+    if (d < 0 || !fs_is_dir(d)) { msgbox(I.win, "Ressources", d < 0 ? fs_errmsg(fs_err) : "Un fichier porte d\xc3\xa9j\xc3\xa0 ce nom.", MB_OK, NULL, NULL); return; }
+    snapshot(0);
+    hdr_set("ressources", text);
+    changed();
+    files_refresh_all();
+    con_line(K_OK, "Dossier des ressources pr\xc3\xaat : copiez-y vos images, sons et fichiers de donn\xc3\xa9""es.");
+    files_open(d);
+}
+static void res_menu(void) {
+    struct lua_manifest m;
+    manifest(&m, 1);
+    int d = res_dir(m.res);
+    if (d >= 0) { files_open(d); return; }
+    char def[48];
+    if (m.res[0]) strlcpy(def, m.res, sizeof def);
+    else {
+        strlcpy(def, I.name[0] ? I.name : m.id[0] ? m.id : "programme", 26);
+        char *dot = s_rchr(def, '.'); if (dot) *dot = 0;
+        strlcat(def, " - ressources", sizeof def);
+    }
+    con_line(K_INFO, "Les fichiers du dossier des ressources (images, sons, niveaux...) sont rang\xc3\xa9s dans l'application.");
+    inputbox(I.win, "Dossier des ressources", "Nom du dossier (\xc3\xa0 c\xc3\xb4t\xc3\xa9 du programme) :", def, res_create_cb, NULL);
+}
 
 static void do_menu(int id) {
     switch (id) {
@@ -1008,6 +1080,7 @@ static void do_menu(int id) {
     case M_STOP: stop(); break;
     case M_CHECK: check_syntax(0); break;
     case M_PROPS: props_open(); break;
+    case M_RES: res_menu(); break;
     case M_HELP: help_open(); break;
     case M_ABOUT:
         msgbox(I.win, "Atelier Lua", "Atelier Lua - FarfaOS " OS_REF "\n\nLua 5.4.7, Copyright \xc2\xa9 1994-2024 Lua.org, PUC-Rio "

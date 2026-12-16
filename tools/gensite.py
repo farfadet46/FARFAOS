@@ -4,7 +4,8 @@
     python3 tools/gensite.py sortie/ [dossier_des_paquets]
 
 Prend site/ (index.html, style.css, captures/), y met la version (version.h), le catalogue
-d'applications (applications/catalogue.txt, avec les icônes tirées des paquets .fapp), le tutoriel
+d'applications (applications/catalogue.txt, avec les icônes tirées des paquets .fapp de
+applications/ et catalogue/), le tutoriel
 PDF et les téléchargements : l'image et le SDK fabriqués par tools/paquet.sh (dossier_des_paquets),
 et les paquets des applications. Utilisé par .github/workflows/farfaos.yml.
 """
@@ -49,7 +50,9 @@ for ligne in open(os.path.join(ICI, 'applications', 'catalogue.txt'), encoding='
         k, v = ligne.split('=', 1); cur[k.strip()] = v.strip()
 cartes = []
 for a in apps:
-    fapp = os.path.join(ICI, 'applications', a.get('fichier', ''))
+    fichier = os.path.basename(a.get('fichier', ''))
+    # applications intégrées : applications/<id>.fapp ; applications en ligne : catalogue/<id>.fapp
+    fapp = os.path.join(ICI, 'catalogue' if '://' in a.get('fichier', '') else 'applications', fichier)
     icone = ''
     if os.path.isfile(fapp):
         shutil.copy(fapp, tele)
@@ -60,8 +63,9 @@ for a in apps:
             icone = '<img src="icones/%s.png" alt="">' % html.escape(a['id'])
     cartes.append('    <div class="appli">%s<div><h3>%s</h3><div class="meta">%s · version %s</div><p>%s</p>'
                   '<a href="telechargements/%s">Télécharger le paquet</a></div></div>'
-                  % (icone, html.escape(a.get('nom', a['id'])), CATS.get(a.get('categorie', ''), a.get('categorie', '')),
-                     html.escape(a.get('version', '')), html.escape(a.get('description', '')), html.escape(a.get('fichier', ''))))
+                  % (icone, html.escape(a.get('nom', a['id'])),
+                     CATS.get(a.get('categorie', ''), a.get('categorie', '')) + (' · par ' + html.escape(a['auteur']) if a.get('auteur') else ''),
+                     html.escape(a.get('version', '')), html.escape(a.get('description', '')), html.escape(fichier)))
 
 page = open(os.path.join(SORTIE, 'index.html'), encoding='utf-8').read()
 quand = datetime.datetime.fromtimestamp(int(os.environ.get('SOURCE_DATE_EPOCH', datetime.datetime.now().timestamp())))

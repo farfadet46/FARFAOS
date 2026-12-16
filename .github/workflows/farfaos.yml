@@ -3,6 +3,8 @@
 #  - L'image, le SDK et les captures d'écran sont gardés dans l'onglet « Actions » (artefacts).
 #  - Sur la branche main : la page web du projet (GitHub Pages) est mise à jour.
 #  - Une étiquette v… (git tag v02.042 && git push origin v02.042) publie une version (Releases).
+#  - Le catalogue d'applications (dossier catalogue/) est vérifié à chaque envoi et à chaque
+#    pull request ; sur main, applications/catalogue.txt est remis à jour s'il ne l'était pas.
 name: Construire FarfaOS
 
 on:
@@ -20,6 +22,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  catalogue:
+    # vérifie les paquets du dossier catalogue/ (quelques secondes) ; sur main, si quelqu'un a
+    # ajouté un paquet sans refaire applications/catalogue.txt (envoi par le site de GitHub,
+    # pull request), le robot le refait et l'enregistre : faites « git pull » avant de travailler.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier le catalogue
+        run: python3 tools/gencatalog.py applications
+      - name: Enregistrer le catalogue mis à jour
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          if git diff --quiet applications/catalogue.txt; then echo "catalogue à jour"; exit 0; fi
+          git -c user.name='FarfaOS (robot)' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Catalogue mis à jour (tools/gencatalog.py)" applications/catalogue.txt
+          git push origin HEAD:main
+
   construire:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -82,7 +103,7 @@ jobs:
   site:
     # branche main : la page web https://<compte>.github.io/<dépôt>/
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: construire
+    needs: [catalogue, construire]
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -97,7 +118,9 @@ jobs:
           name: FarfaOS
           path: paquets
       - name: Fabriquer le site
-        run: python3 tools/gensite.py _site paquets
+        run: |
+          python3 tools/gencatalog.py applications
+          python3 tools/gensite.py _site paquets
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

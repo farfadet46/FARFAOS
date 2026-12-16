@@ -1,9 +1,11 @@
-# Catalogue des applications FarfaOS (produit par tools/gencatalog.py)
-# [identifiant], puis nom, version, categorie, description et fichier (relatif à ce catalogue)
+# Catalogue des applications FarfaOS (produit par tools/gencatalog.py : ne pas modifier à la main)
+# applications intégrées : applications/<id>/ ; applications en ligne : catalogue/<id>.fapp
+# [identifiant], puis nom, version, auteur, categorie, description et fichier (relatif à ce catalogue, ou adresse)
 
 [2048]
 nom = 2048
 version = 1.0.0
+auteur = farfadet
 categorie = jeux
 description = Faites glisser les tuiles pour les fusionner et atteindre 2048.
 fichier = 2048.fapp
@@ -11,6 +13,7 @@ fichier = 2048.fapp
 [calculatrice]
 nom = Calculatrice
 version = 1.0.0
+auteur = farfadet
 categorie = bureautique
 description = Calculatrice standard : opérations, pourcentage, racine carrée, historique des calculs, copier-coller.
 fichier = calculatrice.fapp
@@ -18,6 +21,7 @@ fichier = calculatrice.fapp
 [demineur]
 nom = Démineur
 version = 1.0.0
+auteur = farfadet
 categorie = jeux
 description = Trouvez toutes les mines sans en faire exploser une. Trois niveaux, records gardés.
 fichier = demineur.fapp
@@ -25,6 +29,7 @@ fichier = demineur.fapp
 [horloge]
 nom = Horloge
 version = 1.0.0
+auteur = farfadet
 categorie = bureautique
 description = Cadran analogique, heure et date en toutes lettres, chronomètre avec temps intermédiaires.
 fichier = horloge.fapp
@@ -32,6 +37,23 @@ fichier = horloge.fapp
 [serpent]
 nom = Serpent
 version = 1.0.0
+auteur = farfadet
 categorie = jeux
 description = Guidez le serpent avec les flèches, mangez les pommes et ne vous mordez pas la queue.
 fichier = serpent.fapp
+
+[attrape-etoiles]
+nom = Attrape les étoiles
+version = 1.1
+auteur = FarfaOS
+categorie = jeux
+description = Le farfadet attrape les étoiles qui tombent et évite les rochers. Exemple de jeu avec des ressources.
+fichier = https://raw.githubusercontent.com/farfadet46/FARFAOS/main/catalogue/attrape-etoiles.fapp
+
+[carnet]
+nom = Carnet d'adresses
+version = 1.0
+auteur = FarfaOS
+categorie = bureautique
+description = Un carnet de contacts enregistré en JSON, exportable dans Documents.
+fichier = https://raw.githubusercontent.com/farfadet46/FARFAOS/main/catalogue/carnet.fapp

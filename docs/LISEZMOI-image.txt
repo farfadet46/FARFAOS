@@ -12,7 +12,13 @@ Sur un vrai PC : écrire farfaos.img sur une clé USB.
     Windows, macOS, ou à la main : voir CREER-UNE-CLE-USB.txt
 Puis démarrer sur la clé (Secure Boot désactivé).
 
+Sur une clé de 2 Go et plus, FarfaOS crée au premier démarrage une partition DONNEES (FAT32),
+lisible aussi sous Windows, macOS et Linux. Pour une nouvelle version : ./creer-cle-usb.sh propose
+« Mettre à jour » (tous vos fichiers sont gardés). Avec Rufus ou Etcher, DONNEES est gardée.
+
 Nouveautés récentes :
+  - partition DONNEES sur la clé, mise à jour de la clé sans perdre ses fichiers ;
+  - construction automatique sur GitHub et page web du projet ;
   - JSON pour les applications (Lua et C) ; exemple « Carnet d'adresses » dans l'Atelier Lua ;
   - kit jeux pour les applications : touches maintenues, sons et musique, sprites, grand texte ;
   - ressources dans les applications (images, sons, niveaux) ; jeu « Attrape les étoiles » ;

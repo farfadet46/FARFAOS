@@ -243,7 +243,38 @@ static int alloc_tables(void) {
     return 1;
 }
 
+/* Clé (ou disque) de 2 Go et plus démarrée depuis l'image : au premier démarrage, FarfaFS prend le
+ * quart du disque (14 Go au plus) et le reste devient une partition FAT32 « DONNEES » (128 Go au plus),
+ * lisible aussi sous Windows, macOS et Linux. Si l'image a été réécrite sur la clé, une partition
+ * DONNEES déjà formatée au même endroit est gardée telle quelle : ses fichiers ne sont pas perdus. */
+int fat32_format_part(int d, u32 start, u32 size, const char *label);
+static void data_partition(void) {
+    u32 total = bdisks[0].sectors;
+    if (total < 4194304u || total == 0xFFFFFFFFu) return;                 /* moins de 2 Go */
+    if (total > 0xF0000000u) total = 0xF0000000u;
+    if (!disk_read(0, 1, blk) || blk[510] != 0x55 || blk[511] != 0xAA) return;
+    for (int i = 0; i < 4; i++) {
+        u8 *p = blk + 446 + i * 16;
+        if ((i >= 2 && p[4]) || p[4] == 0xDA || p[4] == 0x0C || p[4] == 0x0B) return;   /* déjà découpé */
+    }
+    u32 nb = (total / 4 - FS_DATA) / BS;
+    if (nb > MAXBLK) nb = MAXBLK;
+    u32 st = (FS_DATA + nb * BS + 2047) & ~2047u, sz = total - st - 64;
+    if (sz > 268435456u) sz = 268435456u;
+    if (st + 64 + 2097152u > total) return;                               /* moins de 1 Go pour DONNEES */
+    static u8 b[512];
+    int keep = disk_read(st, 1, b) && b[510] == 0x55 && b[511] == 0xAA && !memcmp(b + 82, "FAT32", 5)
+               && *(u32 *)(b + 32) == sz && *(u16 *)(b + 11) == 512;
+    if (!keep && fat32_format_part(0, st, sz, "DONNEES    ") < 0) return;
+    if (!disk_read(0, 1, blk)) return;
+    u8 *p = blk + 446 + 2 * 16;
+    static const u8 chs[8] = { 0, 0xFE, 0xFF, 0xFF, 0, 0xFE, 0xFF, 0xFF };
+    memcpy(p, chs, 8); p[4] = 0xDA; *(u32 *)(p + 8) = FS_DATA; *(u32 *)(p + 12) = nb * BS;   /* 3 : FarfaFS */
+    p += 16; memcpy(p, chs, 8); p[4] = 0x0C; *(u32 *)(p + 8) = st; *(u32 *)(p + 12) = sz;    /* 4 : DONNEES */
+    disk_write(0, 1, blk);
+}
 static int format(void) {
+    data_partition();
     u32 sec = bdisks[0].sectors;
     if (!disk_read(0, 1, blk)) return 0;             /* disque dur installé : la partition des données de FarfaFS */
     for (int i = 0; i < 4; i++) {

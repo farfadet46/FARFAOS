@@ -132,6 +132,36 @@ io:
     return 0;
 }
 
+/* Partition DONNEES d'une clé FarfaOS (fs.c, premier démarrage) : formate en FAT32 la zone
+ * [start, start + size) du disque d, sans toucher au reste ; 0 si tout va bien. */
+int fat32_format_part(int d, u32 start, u32 size, const char *label) {
+    if (size < 131072) return -1;
+    u8 *z = kalloc_try(CHUNK * 512), *s = kalloc_try(512 * 8);
+    if (!z || !s) { kfree(z); kfree(s); return -1; }
+    memset(z, 0, CHUNK * 512);
+    u32 spc = size <= 532480 ? 1 : size <= 16777216 ? 8 : size <= 33554432 ? 16 : size <= 67108864 ? 32 : 64, rsvd = 32;
+    u32 tmp2 = (256 * spc + 2) / 2, fatsz = (size - rsvd + tmp2 - 1) / tmp2, nclus = (size - rsvd - 2 * fatsz) / spc;
+    u32 done = 0, sys_end = rsvd + 2 * fatsz + spc;
+    int ok = zero_range(d, start, sys_end, z, NULL, &done, sys_end);
+    memset(s, 0, 512 * 8);
+    s[0] = 0xEB; s[1] = 0x58; s[2] = 0x90; memcpy(s + 3, "MSWIN4.1", 8);
+    w16(s + 11, 512); s[13] = spc; w16(s + 14, rsvd); s[16] = 2; s[21] = 0xF8; w16(s + 24, 63); w16(s + 26, 255);
+    w32(s + 28, start); w32(s + 32, size); w32(s + 36, fatsz); w32(s + 44, 2); w16(s + 48, 1); w16(s + 50, 6);
+    s[64] = 0x80; s[66] = 0x29; w32(s + 67, rnd()); memcpy(s + 71, label, 11); memcpy(s + 82, "FAT32   ", 8);
+    s[510] = 0x55; s[511] = 0xAA;
+    u8 *fi = s + 512;
+    w32(fi, 0x41615252); w32(fi + 484, 0x61417272); w32(fi + 488, nclus - 1); w32(fi + 492, 3); w32(fi + 508, 0xAA550000);
+    memcpy(s + 6 * 512, s, 1024);
+    ok = ok && bdisk_write_raw(d, start, 8, s);
+    memset(s, 0, 512);
+    w32(s, 0x0FFFFFF8); w32(s + 4, 0x0FFFFFFF); w32(s + 8, 0x0FFFFFFF);
+    ok = ok && bdisk_write_raw(d, start + rsvd, 1, s) && bdisk_write_raw(d, start + rsvd + fatsz, 1, s);
+    memset(s, 0, 512); memcpy(s, label, 11); s[11] = 0x08;
+    ok = ok && bdisk_write_raw(d, start + rsvd + 2 * fatsz, 1, s);
+    kfree(z); kfree(s);
+    return ok ? 0 : -1;
+}
+
 /* ---------- boîtes de dialogue (Paramètres, Explorateur) ---------- */
 static int fmt_disk;
 static struct window *fmt_win;

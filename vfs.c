@@ -85,10 +85,17 @@ static int installed_disk(int d) {                  /* table de partitions d'un 
     }
     return 0;
 }
+static int data_disk(int d) {                       /* clé FarfaOS avec une partition DONNEES (FAT32) ? */
+    static u8 s[512];
+    if (!bdisk_read(d, 0, 1, s) || s[510] != 0x55 || s[511] != 0xAA) return 0;
+    for (int i = 0; i < 4; i++) if (s[446 + i * 16 + 4] == 0x0C) return 1;
+    return 0;
+}
 int vfs_mount_all(void) {
-    /* disque de démarrage : seulement s'il porte un FarfaOS installé (partition DONNEES) */
-    int d0 = bdisks[0].installed || installed_disk(0);
-    if (d0) bdisks[0].installed = 1;
+    /* disque de démarrage : seulement s'il porte un FarfaOS installé ou une partition DONNEES */
+    int inst = bdisks[0].installed || installed_disk(0);
+    if (inst) bdisks[0].installed = 1;
+    int d0 = inst || data_disk(0);
     if (nbdisks <= 1 && !d0) return 0;
     if (!vn) { vn = kalloc_try(NVN * sizeof *vn); if (!vn) return 0; }
     int n = 0;
@@ -113,6 +120,7 @@ int vfs_eject(int id) {                             /* démonte le volume qui co
     struct vnode *n = V(id);
     if (!n) return -1;
     int vi = n->vol;
+    if (fatvols[vi].disk == 0) { fs_err = E_RO; return -1; }    /* partition du disque de démarrage : jamais éjectée */
     bdisks[fatvols[vi].disk].ejected = 1;
     fat_unmount(vi);
     for (int i = 0; i < NVN; i++) if (vn[i].used && vn[i].vol == vi) { kfree(vn[i].lname); vn[i].lname = NULL; vn[i].used = 0; }

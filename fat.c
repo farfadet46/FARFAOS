@@ -85,6 +85,7 @@ int fat_probe_disk(int disk) {
         if (!t || !n) continue;
         if (t == 0x01 || t == 0x04 || t == 0x06 || t == 0x0B || t == 0x0C || t == 0x0E) { if (ns < 8) starts[ns++] = st; }
         else if (t == 0xDA && st == 1) d->installed = 1;      /* FarfaOS installé : ses partitions FAT restent modifiables */
+        else if (t == 0xDA || (disk == 0 && (t == 0x17 || t == 0xEF))) ;   /* partitions de FarfaOS lui-même */
         else if (t == 0xEE) {                                /* disque GPT */
             static u8 h[512], e[512];
             if (!bdisk_read(disk, 1, 1, h) || memcmp(h, "EFI PART", 8)) return 0;

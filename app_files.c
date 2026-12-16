@@ -506,7 +506,7 @@ static int mouse(struct window *w, int ev, int mx, int my, int arg) {
             if (hi >= 0 && (FE(f->items[hi])->flags & FS_F_VOLUME)) {   /* disque local : pas d'« Éjecter » */
                 int d = fatvols_disk(f->items[hi]), nv = 0;
                 vol_items[nv++] = (struct menu_item){ "Ouvrir", 100, 0 };
-                if (!bdisks[d].installed) {
+                if (!bdisks[d].installed && d != 0) {          /* pas la clé de démarrage elle-même */
                     vol_items[nv++] = (struct menu_item){ "", 0, MI_SEP };
                     vol_items[nv++] = (struct menu_item){ "\xc3\x89jecter", B_EJECT, 0 };
                     if (disk_formattable(d)) vol_items[nv++] = (struct menu_item){ "Formater...", 101, 0 };

@@ -1,9 +1,13 @@
 Créer une clé USB de démarrage FarfaOS
 ======================================
 
-Il faut une clé USB de 128 Mo ou plus. TOUT son contenu sera effacé : copiez d'abord
-ce qui vous intéresse. Au premier démarrage, FarfaOS prépare son disque sur toute la clé
-(14 Go au plus) et y range ses fichiers d'exemple.
+Il faut une clé USB de 256 Mo ou plus. TOUT son contenu sera effacé : copiez d'abord
+ce qui vous intéresse. Au premier démarrage, FarfaOS prépare la clé :
+  - son disque (Documents, Bureau, applications...) prend le quart de la clé, 14 Go au plus ;
+  - sur une clé de 2 Go et plus, le reste devient la partition « DONNEES » (FAT32, 128 Go au plus).
+    Elle apparaît dans Ce PC, et aussi sous Windows, macOS et Linux quand on branche la clé :
+    c'est l'endroit idéal pour vos fichiers de travail.
+Exemple : sur une clé de 16 Go, FarfaOS garde 4 Go et DONNEES fait 12 Go.
 
 Le fichier à écrire est farfaos.img (dans FarfaOS2-...-image.zip, une fois décompressé).
 Il s'écrit tel quel sur la clé, octet par octet (« image disque ») : il ne faut pas le copier
@@ -18,6 +22,10 @@ Avec le script fourni, dans le dossier de farfaos.img :
 
 Il montre les clés USB branchées, demande laquelle utiliser, refuse le disque du système,
 demande de taper EFFACER, écrit l'image puis la vérifie.
+Sur une clé qui contient déjà FarfaOS, il propose aussi :
+  1) Mettre à jour : seul le système est remplacé, TOUS vos fichiers sont gardés ;
+  2) Réinstaller : les fichiers de FarfaOS sont effacés, la partition DONNEES est gardée ;
+  3) Tout effacer, DONNEES comprise.
 
 À la main (remplacez sdX par la clé : vérifiez avec lsblk, une erreur efface un disque) :
 
@@ -51,6 +59,17 @@ Dans le Terminal (remplacez N par le numéro de la clé, lu dans la liste) :
     diskutil eject /dev/diskN
 
 balenaEtcher marche aussi sous macOS.
+
+
+Mettre FarfaOS à jour sans perdre ses fichiers
+----------------------------------------------
+  - Sous Linux : relancez ./creer-cle-usb.sh avec la nouvelle image et choisissez 1)
+    « Mettre à jour » : vos documents, réglages, applications et la partition DONNEES restent.
+  - Avec Rufus, Etcher ou dd (Windows, macOS) : l'image est réécrite en entier. Les fichiers de
+    FarfaOS (Documents, Bureau...) sont alors perdus, mais la partition DONNEES est retrouvée
+    intacte au démarrage suivant : gardez-y ce qui compte (sur la même clé, sans changer sa taille).
+  - Pour effacer aussi DONNEES : formatez la clé (Windows, Rufus) avant d'écrire l'image,
+    ou choisissez 3) dans le script.
 
 
 Démarrer le PC sur la clé

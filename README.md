@@ -1,4 +1,4 @@
-# FarfaOS 2 — version FarfaOS2 v02.042 (16/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.043 (16/12/2026)
 
 Page du projet : **https://farfadet46.github.io/FARFAOS/** (téléchargement, captures, applications, tutoriel).
 
@@ -13,7 +13,7 @@ La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), a
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
-La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans ; la v02.039 permet de ranger des **ressources** (images, sons, niveaux) dans les applications ; la v02.040 ajoute le **kit jeux** (touches maintenues, sons et musique mélangés, sprites, grand texte) ; la v02.041, le **JSON** pour les applications ; la v02.042, la **construction automatique sur GitHub** et la **page web** du projet.
+La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans ; la v02.039 permet de ranger des **ressources** (images, sons, niveaux) dans les applications ; la v02.040 ajoute le **kit jeux** (touches maintenues, sons et musique mélangés, sprites, grand texte) ; la v02.041, le **JSON** pour les applications ; la v02.042, la **construction automatique sur GitHub** et la **page web** du projet ; la v02.043, la partition **DONNEES** sur la clé et la mise à jour sans perte.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -28,7 +28,11 @@ L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres e
    La même clé démarre **en UEFI** (PC récents) **et en Legacy / CSM** (PC anciens) : rien d'autre à choisir.
 4. Au démarrage, ouvrez le menu de démarrage (selon le PC : F12, F11, F10, F9, F8 ou Échap) et choisissez la clé (parfois affichée « UEFI : nom de la clé »).
 
-L'image fait 128 Mo, presque vides. Elle contient une petite partition EFI (32 Mo, FAT16) avec le chargeur UEFI `\EFI\BOOT\BOOTX64.EFI`. Au premier démarrage, FarfaOS crée son disque système (FarfaFS) sur **toute la clé** (14 Go au plus) : une clé de 256 Mo au moins est nécessaire.
+L'image fait 128 Mo, presque vides. Elle contient une petite partition EFI (32 Mo, FAT16) avec le chargeur UEFI `\EFI\BOOT\BOOTX64.EFI`. Au premier démarrage, FarfaOS crée son disque système (FarfaFS) : une clé de 256 Mo au moins est nécessaire.
+
+- **Clé de 2 Go et plus** : FarfaFS prend le quart de la clé (14 Go au plus) et le reste devient la partition **DONNEES** (FAT32, 128 Go au plus). Elle apparaît dans Ce PC, et se lit aussi sous Windows, macOS et Linux : c'est l'endroit pour les fichiers de travail. Sur une clé de 16 Go : 4 Go pour FarfaOS, 12 Go pour DONNEES.
+- **Plus petite clé** : FarfaFS prend toute la clé (14 Go au plus), sans partition DONNEES.
+- **Mettre à jour sans rien perdre** : sous Linux, `./creer-cle-usb.sh` reconnaît une clé FarfaOS et propose *Mettre à jour* (seul le système est remplacé : documents, réglages, applications et DONNEES restent), *Réinstaller* (DONNEES gardée) ou *Tout effacer*. Avec Rufus, Etcher ou `dd`, l'image est réécrite en entier : les fichiers de FarfaOS sont perdus, mais FarfaOS retrouve au démarrage suivant la partition DONNEES intacte (même clé, même taille) et la garde.
 
 **Venant d'une version 1.x ?** Le format du disque a changé : il faut réécrire l'image sur la clé (et réinstaller sur le disque dur). Copiez d'abord vos fichiers sur une autre clé (FAT32) depuis l'ancienne version.
 

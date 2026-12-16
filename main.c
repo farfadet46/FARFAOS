@@ -56,7 +56,8 @@ const char *file_type(int e) {
     const char *n = FE(e)->name;
     if (FE(e)->flags & FS_F_VOLUME) {
         static char t[40];
-        sprintf(t, "%s (FAT%d)%s", bdisks[fatvols_disk(e)].writable_hint && !bdisks[fatvols_disk(e)].installed ? "Cl\xc3\xa9 USB" : "Disque", vfs_type(e),
+        int dk = fatvols_disk(e);
+        sprintf(t, "%s (FAT%d)%s", dk == 0 ? "Partition de FarfaOS" : bdisks[dk].writable_hint && !bdisks[dk].installed ? "Cl\xc3\xa9 USB" : "Disque", vfs_type(e),
                 vfs_writable(e) ? "" : ", lecture seule");
         return t;
     }

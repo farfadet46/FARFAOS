@@ -1,0 +1,23 @@
+FarfaOS2 {{VERSION}} - un projet de farfadet
+
+Essayer dans QEMU (Linux) :
+    sudo apt install qemu-system-x86
+    ./lancer-farfaos.sh                 (démarrage BIOS)
+    UEFI=1 ./lancer-farfaos.sh          (démarrage UEFI, il faut aussi : sudo apt install ovmf)
+    CLE=/chemin/cle.img ./lancer-farfaos.sh   (avec une clé USB virtuelle)
+Le script doit rester dans le même dossier que farfaos.img (options détaillées au début du script).
+
+Sur un vrai PC : écrire farfaos.img sur une clé USB.
+    Linux   : ./creer-cle-usb.sh   (propose seulement les clés USB, demande de taper EFFACER, vérifie)
+    Windows, macOS, ou à la main : voir CREER-UNE-CLE-USB.txt
+Puis démarrer sur la clé (Secure Boot désactivé).
+
+Nouveautés récentes :
+  - JSON pour les applications (Lua et C) ; exemple « Carnet d'adresses » dans l'Atelier Lua ;
+  - kit jeux pour les applications : touches maintenues, sons et musique, sprites, grand texte ;
+  - ressources dans les applications (images, sons, niveaux) ; jeu « Attrape les étoiles » ;
+  - barre des tâches adaptée aux petits écrans ; fenêtre Propriétés des fichiers ;
+  - Lecteur PDF, fichiers d'exemple, nouveaux sons d'interface.
+
+Page du projet : https://farfadet46.github.io/FARFAOS/
+Sources : https://github.com/farfadet46/FARFAOS

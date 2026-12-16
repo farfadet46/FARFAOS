@@ -1,4 +1,6 @@
-# FarfaOS 2 — version FarfaOS2 v02.041 (15/12/2026)
+# FarfaOS 2 — version FarfaOS2 v02.042 (16/12/2026)
+
+Page du projet : **https://farfadet46.github.io/FARFAOS/** (téléchargement, captures, applications, tutoriel).
 
 Un projet de **farfadet**.
 
@@ -11,7 +13,7 @@ La version 2.0 démarre aussi sur les **PC UEFI** (sans le mode Legacy / CSM), a
 Les versions suivantes de FarfaOS 2 ont ajouté les barres de menus, la taille du canevas dans Paint, un navigateur avec images et formulaires, et le **Courrier**.
 La série v02 apporte les **applications installables** : elles se créent avec le SDK (dossier `sdk`), s'installent et se mettent à jour sans recompiler le système, depuis un fichier `.fapp` ou depuis le catalogue en ligne.
 La v02.035 ajoute l'**Atelier Lua** : on écrit une application en Lua directement dans FarfaOS, on l'essaie, et on en fait un fichier `.fapp` à partager.
-La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans ; la v02.039 permet de ranger des **ressources** (images, sons, niveaux) dans les applications ; la v02.040 ajoute le **kit jeux** (touches maintenues, sons et musique mélangés, sprites, grand texte) ; la v02.041, le **JSON** pour les applications.
+La v02.036 ajoute le **Lecteur PDF**, des **fichiers d'exemple** (images, musique, documents), de nouveaux **sons d'interface** et un script pour **créer la clé USB** ; la v02.037, la fenêtre **Propriétés** des fichiers, dossiers et clés ; la v02.038 adapte la barre des tâches aux petits écrans ; la v02.039 permet de ranger des **ressources** (images, sons, niveaux) dans les applications ; la v02.040 ajoute le **kit jeux** (touches maintenues, sons et musique mélangés, sprites, grand texte) ; la v02.041, le **JSON** pour les applications ; la v02.042, la **construction automatique sur GitHub** et la **page web** du projet.
 
 L'interface s'inspire de Windows 11 : couleurs 32 bits, coins arrondis, ombres et polices lissées.
 
@@ -356,6 +358,14 @@ Le **module complémentaire** (bibliothèques d'images, de son et de vidéo, app
 
 Les paquets de **format 2** contiennent un programme Lua (texte UTF-8) au lieu du programme ELF : `mod_lua.c` le compile et l'exécute avec l'interpréteur de `ext_lua.c` (Lua 5.4.7, sources d'origine dans `lib/lua/`, petite bibliothèque C dans `lib/lua/libc/` : printf et strtod, fonctions mathématiques x87, setjmp/longjmp, allocateur par programme). Les fonctions Lua passent par la même API que les applications en C. Un paquet Lua se fabrique aussi sur un PC : `python3 sdk/farfapack.py programme.lua` (le manifeste est lu dans les lignes `-- @cle: valeur`). Les exemples de l'Atelier sont dans `sdk/exemples-lua/` ; `build.sh` les range dans le module avec l'icône par défaut `sdk/icone-lua.png`.
 
+## Construction automatique sur GitHub
+
+À chaque envoi sur GitHub, `.github/workflows/farfaos.yml` construit l'image sur une machine Ubuntu, la démarre dans QEMU en BIOS puis en UEFI (`tools/test-qemu.py` attend que FarfaOS écrive « FARFAOS PRET … module=1 » sur le port série) et garde l'image, le SDK et deux captures d'écran dans l'onglet **Actions** (artefact « FarfaOS », 30 jours). Une croix rouge signale un envoi qui ne construit plus ou ne démarre plus.
+
+- **Branche main** : la page web est refaite (`tools/gensite.py` : `site/`, version, catalogue d'applications avec leurs icônes, tutoriel, image et SDK à télécharger) et publiée sur GitHub Pages. À faire une fois : *Settings > Pages > Source : GitHub Actions*.
+- **Publier une version** : `git tag v02.042 && git push origin v02.042` crée une version dans l'onglet **Releases**, avec l'image, le SDK et le tutoriel.
+- En local : `python3 tools/test-qemu.py bios` (ou `uefi`) fait le même test ; `tools/paquet.sh dossier` fabrique les zips.
+
 ## Organisation des sources
 
 | Fichier | Rôle |
@@ -398,7 +408,9 @@ Les paquets de **format 2** contiennent un programme Lua (texte UTF-8) au lieu d
 | `pins.c` | Éléments épinglés à la barre des tâches. |
 | `props.c` | Fenêtre Propriétés (fichiers, dossiers, disques). |
 | `lib/` | Bibliothèques d'autres auteurs : stb_image (Sean Barrett, domaine public ou MIT), minimp3 (lieff, CC0), pl_mpeg (Dominic Szablewski, MIT), Lua 5.4.7 (Lua.org, PUC-Rio, MIT), stb_truetype (Sean Barrett, domaine public ou MIT), polices Liberation 2.1.5 (Red Hat, SIL OFL, `lib/fonts/LICENSE-liberation.txt`). |
-| `main.c` | Point d'entrée du noyau. |
+| `main.c` | Point d'entrée du noyau (et journal du port série, pour les tests automatiques). |
+| `site/`, `tools/gensite.py` | Page web du projet (GitHub Pages). |
+| `.github/workflows/farfaos.yml`, `tools/test-qemu.py`, `tools/paquet.sh` | Construction, test dans QEMU et publication automatiques. |
 | `efi/loader.c`, `efi/tramp.asm` | Chargeur UEFI (BOOTX64.EFI) et passage du mode 64 bits au mode 32 bits. |
 | `uefi.c`, `bootinfo.h` | Démarrage UEFI côté noyau : mémoire, APIC, disque de démarrage. |
 | `paging.c` | Pagination PAE : écriture combinée pour l'écran, registres des cartes au-delà de 4 Go. |

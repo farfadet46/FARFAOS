@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FarfaOS — un petit système d'exploitation, écrit pour apprendre</title>
+<meta name="description" content="FarfaOS est un système d'exploitation éducatif écrit en C et en assembleur : bureau, explorateur, navigateur, lecteur PDF, jeux, applications en Lua. Démarre sur les PC UEFI et BIOS.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233A6FF7'/%3E%3Cstop offset='1' stop-color='%238E5CF7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cpath d='M22 16h22v8H31v6h11v8H31v12h-9z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="haut">
+  <nav class="barre">
+    <a class="marque" href="#"><span class="logo" aria-hidden="true">F</span>FarfaOS</a>
+    <div class="liens">
+      <a href="#fonctions">Fonctions</a>
+      <a href="#captures">Captures</a>
+      <a href="#essayer">Essayer</a>
+      <a href="#applications">Applications</a>
+      <a href="#creer">Créer une appli</a>
+      <a href="https://github.com/farfadet46/FARFAOS">GitHub</a>
+    </div>
+  </nav>
+  <section class="accroche">
+    <div>
+      <p class="version">FarfaOS2 {{VERSION}}</p>
+      <h1>Un petit système d'exploitation,<br>écrit pour apprendre.</h1>
+      <p class="intro">FarfaOS démarre sur un vrai PC depuis une clé USB, en UEFI comme en BIOS. Il a son propre noyau,
+        ses pilotes (USB, disques, réseau, son), un bureau complet et des applications : explorateur, navigateur,
+        courrier, lecteur PDF, photos, musique, jeux… et un atelier pour écrire ses applications en Lua.</p>
+      <div class="boutons">
+        <a class="bouton principal" href="telechargements/{{IMAGE_ZIP}}">Télécharger l'image ({{IMAGE_TAILLE}})</a>
+        <a class="bouton" href="#essayer">Comment l'essayer</a>
+      </div>
+      <p class="petit">Projet de <b>farfadet</b>. Écrit en C et en assembleur, sans aucun code de Linux ni de Windows.
+        Construit et testé automatiquement par GitHub à chaque modification ({{DATE}}).</p>
+    </div>
+    <img class="ecran" src="captures/bureau.png" alt="Le bureau de FarfaOS avec le menu Démarrer ouvert" width="1280" height="800">
+  </section>
+</header>
+
+<main>
+<section id="fonctions" class="bloc">
+  <h2>Ce qu'il y a dedans</h2>
+  <div class="grille">
+    <div class="carte"><h3>Démarre partout</h3><p>Une seule clé démarre les PC récents (UEFI) et anciens (BIOS). Disques SATA, NVMe et USB ; installation possible sur le disque dur.</p></div>
+    <div class="carte"><h3>Un vrai bureau</h3><p>Fenêtres, barre des tâches, menu Démarrer, thème clair ou sombre, presse-papiers avec historique, glisser-déposer, corbeille, mot de passe de session.</p></div>
+    <div class="carte"><h3>Internet</h3><p>Câble Ethernet ou partage de connexion d'un téléphone Android. Navigateur, courrier (IMAP, SMTP), HTTPS en TLS 1.3, catalogue d'applications en ligne.</p></div>
+    <div class="carte"><h3>Documents et médias</h3><p>Lecteur PDF, bloc-notes avec mise en forme, photos (JPEG, PNG, GIF), musique MP3 et WAV, vidéo MPEG-1, archives ZIP, clés USB FAT32.</p></div>
+    <div class="carte"><h3>Applications installables</h3><p>Des fichiers <code>.fapp</code> qui s'installent d'un double-clic, en C ou en Lua, avec leurs images, sons et niveaux.</p></div>
+    <div class="carte"><h3>Fait pour apprendre</h3><p>Sources commentées en français, construction reproductible, tutoriel complet pour écrire ses propres applications et jeux.</p></div>
+  </div>
+</section>
+
+<section id="captures" class="bloc">
+  <h2>Captures d'écran</h2>
+  <div class="galerie">
+    <figure><img src="captures/atelier-lua.png" alt="L'Atelier Lua et le jeu Attrape les étoiles" loading="lazy" width="1280" height="800"><figcaption>L'Atelier Lua : on écrit un jeu dans FarfaOS et on l'essaie aussitôt (F5).</figcaption></figure>
+    <figure><img src="captures/lecteur-pdf.png" alt="Le Lecteur PDF" loading="lazy" width="1280" height="800"><figcaption>Le Lecteur PDF : polices, images, recherche et copie du texte.</figcaption></figure>
+    <figure><img src="captures/theme-sombre.png" alt="L'Explorateur en thème sombre" loading="lazy" width="1280" height="800"><figcaption>Thème sombre, couleur d'accentuation et fond d'écran au choix.</figcaption></figure>
+    <figure><img src="captures/parametres.png" alt="Les Paramètres" loading="lazy" width="1280" height="800"><figcaption>Les Paramètres : affichage, personnalisation, réseau, sons…</figcaption></figure>
+  </div>
+</section>
+
+<section id="essayer" class="bloc">
+  <h2>Essayer FarfaOS</h2>
+  <div class="deux">
+    <div class="carte">
+      <h3>Dans QEMU (sans rien risquer)</h3>
+      <ol>
+        <li>Téléchargez <a href="telechargements/{{IMAGE_ZIP}}">l'image</a> et décompressez-la.</li>
+        <li>Sous Linux : <code>sudo apt install qemu-system-x86</code>.</li>
+        <li>Lancez <code>./lancer-farfaos.sh</code> (BIOS) ou <code>UEFI=1 ./lancer-farfaos.sh</code> (UEFI, il faut aussi <code>ovmf</code>).</li>
+      </ol>
+    </div>
+    <div class="carte">
+      <h3>Sur un vrai PC</h3>
+      <ol>
+        <li>Écrivez <code>farfaos.img</code> sur une clé USB (256 Mo au moins ; <b>son contenu est effacé</b>) : <code>./creer-cle-usb.sh</code> sous Linux, Rufus (mode « DD ») ou balenaEtcher sous Windows et macOS.</li>
+        <li>Désactivez <b>Secure Boot</b> dans les réglages du PC.</li>
+        <li>Au démarrage, choisissez la clé dans le menu de démarrage (F12, F11, F9, Échap… selon la marque).</li>
+      </ol>
+    </div>
+  </div>
+  <p class="note">FarfaOS est un projet éducatif. Il ne vérifie pas encore les certificats des sites (n'y tapez pas de mot de passe important), et une application installée a accès à tous vos fichiers : n'installez que celles dont vous connaissez l'auteur.</p>
+</section>
+
+<section id="applications" class="bloc">
+  <h2>Applications du catalogue</h2>
+  <p>L'application <b>Applications</b> de FarfaOS (menu Démarrer &gt; Système) les installe et les met à jour depuis ce catalogue. On peut aussi télécharger un paquet et l'ouvrir d'un double-clic.</p>
+  <div class="catalogue">
+{{CATALOGUE}}
+  </div>
+</section>
+
+<section id="creer" class="bloc">
+  <h2>Créer une application</h2>
+  <div class="deux">
+    <div class="carte">
+      <h3>En Lua, directement dans FarfaOS</h3>
+      <p>L'<b>Atelier Lua</b> écrit, essaie et emballe une application, sans rien installer sur un autre ordinateur. Sept exemples, dont un jeu complet avec images, sons et musique.</p>
+<pre><code>local f = fenetre.ouvrir("Bonjour", 400, 200)
+function f:dessiner()
+  dessin.fond(theme().fond)
+  dessin.grand_texte(20, 60, "Bonjour !", 48)
+end</code></pre>
+    </div>
+    <div class="carte">
+      <h3>En C, avec le SDK</h3>
+      <p>Sur Linux (ou WSL) avec gcc : <code>farfa.h</code> décrit toute l'API (fenêtres, dessin, fichiers, sons, sprites, JSON…), <code>construire.sh</code> fabrique le paquet.</p>
+      <ul class="telech">
+        <li><a href="telechargements/Creer-une-application-FarfaOS.pdf">Tutoriel « Créer une application » (PDF)</a></li>
+        <li><a href="telechargements/FarfaOS-SDK.zip">Le SDK (zip)</a></li>
+        <li><a href="https://github.com/farfadet46/FARFAOS/blob/main/sdk/LISEZMOI.md">Le guide du SDK sur GitHub</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="bas">
+  <p>FarfaOS2 {{VERSION}} — un projet de farfadet — <a href="https://github.com/farfadet46/FARFAOS">sources sur GitHub</a>.
+    Bibliothèques d'autres auteurs : stb_image et stb_truetype (Sean Barrett), minimp3, pl_mpeg, Lua 5.4 (PUC-Rio), polices Inter, DejaVu et Liberation (licences libres).</p>
+</footer>
+</body>
+</html>

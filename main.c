@@ -9,8 +9,17 @@ int kbd_shift_held(void);
 void pit_set(int fast);
 extern u32 _bss_start, _bss_end;
 
+/* journal sur le port série COM1 : sert aux tests automatiques (QEMU, GitHub) ; sans effet sans port série */
+void serial_log(const char *s) {
+    if (inb(0x3FD) == 0xFF) return;                 /* pas de port série */
+    for (; *s; s++) {
+        for (int k = 0; k < 10000 && !(inb(0x3FD) & 0x20); k++) ;
+        outb(0x3F8, *s);
+    }
+}
 void panic(const char *msg) {
     cli();
+    serial_log("FARFAOS PANIQUE : "); serial_log(msg); serial_log("\n");
     if (bb && cur_vmode >= 0) {
         gfx_noclip();
         gfx_fill(0, 0, scr_w, scr_h, HEX(0x0067C0));

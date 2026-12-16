@@ -1,0 +1,106 @@
+# Construction automatique de FarfaOS : à chaque envoi sur GitHub, une machine Ubuntu construit
+# l'image, la démarre dans QEMU (BIOS et UEFI) et vérifie que le bureau apparaît.
+#  - L'image, le SDK et les captures d'écran sont gardés dans l'onglet « Actions » (artefacts).
+#  - Sur la branche main : la page web du projet (GitHub Pages) est mise à jour.
+#  - Une étiquette v… (git tag v02.042 && git push origin v02.042) publie une version (Releases).
+name: Construire FarfaOS
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: farfaos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm gcc-multilib mtools dosfstools zip \
+               qemu-system-x86 ovmf
+          # accélération KVM pour QEMU (sinon QEMU imite le processeur : plus lent, mais ça marche)
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+
+      - name: Construire l'image
+        run: |
+          # fonts.c et icons.c sont déjà dans le dépôt : pas besoin de les refaire (il faudrait les polices)
+          touch fonts.c icons.c
+          ./build.sh
+
+      - name: Démarrage BIOS dans QEMU
+        run: DELAI=300 python3 tools/test-qemu.py bios farfaos.img test-bios.png
+
+      - name: Démarrage UEFI dans QEMU
+        run: DELAI=300 python3 tools/test-qemu.py uefi farfaos.img test-uefi.png
+
+      - name: Paquets
+        run: |
+          mkdir -p paquets
+          tools/paquet.sh paquets
+          cp test-bios.png test-uefi.png paquets/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FarfaOS
+          path: paquets/
+          retention-days: 30
+
+  publier:
+    # étiquette v… : une version dans l'onglet « Releases », avec l'image et le SDK
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: construire
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: FarfaOS
+          path: paquets
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" paquets/*.zip docs/Creer-une-application-FarfaOS.pdf \
+             --title "FarfaOS2 $GITHUB_REF_NAME" --generate-notes
+
+  site:
+    # branche main : la page web https://<compte>.github.io/<dépôt>/
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: construire
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: FarfaOS
+          path: paquets
+      - name: Fabriquer le site
+        run: python3 tools/gensite.py _site paquets
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploiement
+        uses: actions/deploy-pages@v4

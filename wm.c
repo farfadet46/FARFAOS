@@ -1,6 +1,7 @@
 /* wm.c - bureau façon Windows 11 : fenêtres, composition, barre des tâches,
  * menu Démarrer, menus contextuels, notifications, écran de verrouillage */
 #include "ui.h"
+#include "version.h"
 #include "net.h"
 #include "usb.h"
 
@@ -2144,6 +2145,12 @@ void desktop_run(void) {
     desk_refresh();
     invalidate_all();
     if (!lock_on) usb_toast();
+    {                                               /* tests automatiques : le bureau est prêt */
+        extern int ext_ok, uefi;
+        char b[96];
+        sprintf(b, "FARFAOS PRET %s module=%d uefi=%d ecran=%dx%d\n", OS_REF, ext_ok, uefi, scr_w, scr_h);
+        serial_log(b);
+    }
     u32 last_sec = 0, last_desk = 0;
     int rx = 0, ry = 0;
     int last_min = -1;
